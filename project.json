@@ -1,0 +1,59 @@
+{
+  "contentrating": "Everyone",
+  "description": "Gemini-chan (哈基米 / 星辰猫猫) — Twilight Starlight Conservatory 60fps Live2D WebGL Wallpaper. Features 4-level coupled living breath, ruby x gold heterochromia geometric eyelid curtain blink, lifelike feline cat-ear micro-twitch, twilight breeze curtain-to-hair propagation, unbroken fluffy cat tail S-wave, floating iridescent 4-point Gemini star, warm antique brass lantern flicker & animated twilight shooting stars.",
+  "file": "index.html",
+  "general": {
+    "properties": {
+      "enable_particles": {
+        "order": 100,
+        "text": "Shooting Stars & Star-Atlas Prism Motes",
+        "type": "bool",
+        "value": true
+      },
+      "lighting_story_intensity": {
+        "max": 150,
+        "min": 0,
+        "order": 101,
+        "text": "Sunset, Lantern & Star Aura (%)",
+        "type": "slider",
+        "value": 100
+      },
+      "wind_strength": {
+        "max": 150,
+        "min": 0,
+        "order": 102,
+        "text": "Evening Terrace Breeze (%)",
+        "type": "slider",
+        "value": 100
+      },
+      "parallax_strength": {
+        "max": 150,
+        "min": 0,
+        "order": 103,
+        "text": "Mouse Parallax (%)",
+        "type": "slider",
+        "value": 65
+      },
+      "micro_acting_enabled": {
+        "order": 104,
+        "text": "Living Breath, Curtain Blink & Cat-Ear Twitch",
+        "type": "bool",
+        "value": true
+      }
+    }
+  },
+  "preview": "preview.jpg",
+  "tags": [
+    "Anime",
+    "Relaxing",
+    "Live2D",
+    "Gemini",
+    "Twilight",
+    "Starlight",
+    "Catgirl",
+    "2K"
+  ],
+  "title": "Gemini-chan — Twilight Starlight Conservatory Live2D",
+  "type": "web",
+  "version": 1
+}

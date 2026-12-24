@@ -1,0 +1,534 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="google" content="notranslate">
+<title>Gemini-chan — Twilight Starlight Conservatory Live2D Wallpaper</title>
+<style>
+  html, body { margin: 0; padding: 0; width: 100%; height: 100%; overflow: hidden; background: #141226; }
+  canvas { display: block; width: 100vw; height: 100vh; }
+  #loading {
+    position: fixed; inset: 0; display: flex; align-items: center; justify-content: center;
+    background: #141226; color: #d5b8ff; font: 500 15px/1.4 system-ui, -apple-system, sans-serif;
+    letter-spacing: 0.04em; transition: opacity 0.45s ease; pointer-events: none; z-index: 10;
+  }
+</style>
+</head>
+<body>
+<div id="loading">Loading Gemini-chan Twilight Conservatory Live2D...</div>
+<canvas id="gl"></canvas>
+<script>
+(() => {
+  const canvas = document.getElementById("gl");
+  const loadingEl = document.getElementById("loading");
+  const gl = canvas.getContext("webgl2", { antialias: false, alpha: false, powerPreference: "high-performance" });
+  if (!gl) {
+    loadingEl.textContent = "WebGL 2.0 is required to run this live wallpaper.";
+    return;
+  }
+
+  const cfg = {
+    enable_particles: true,
+    lighting_story_intensity: 1.0,
+    wind_strength: 1.0,
+    micro_acting_enabled: true,
+    parallax_strength: 0.65,
+  };
+
+  window.wallpaperPropertyListener = {
+    applyUserProperties(props) {
+      if (props.enable_particles) cfg.enable_particles = !!props.enable_particles.value;
+      if (props.lighting_story_intensity) cfg.lighting_story_intensity = Number(props.lighting_story_intensity.value) / 100.0;
+      if (props.wind_strength) cfg.wind_strength = Number(props.wind_strength.value) / 100.0;
+      if (props.micro_acting_enabled) cfg.micro_acting_enabled = !!props.micro_acting_enabled.value;
+      if (props.parallax_strength) cfg.parallax_strength = Number(props.parallax_strength.value) / 100.0;
+    }
+  };
+  window.livelyPropertyListener = (name, val) => {
+    if (name === "enable_particles") cfg.enable_particles = !!val;
+    if (name === "lighting_story_intensity") cfg.lighting_story_intensity = Number(val) / 100.0;
+    if (name === "wind_strength") cfg.wind_strength = Number(val) / 100.0;
+    if (name === "micro_acting_enabled") cfg.micro_acting_enabled = !!val;
+    if (name === "parallax_strength") cfg.parallax_strength = Number(val) / 100.0;
+  };
+
+  let mouseTx = 0.0, mouseTy = 0.0, mouseSx = 0.0, mouseSy = 0.0;
+  window.addEventListener("mousemove", (e) => {
+    mouseTx = ((e.clientX / Math.max(window.innerWidth, 1)) - 0.5) * 2.0;
+    mouseTy = ((e.clientY / Math.max(window.innerHeight, 1)) - 0.5) * 2.0;
+  });
+
+  function resize() {
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    const w = Math.round(window.innerWidth * dpr);
+    const h = Math.round(window.innerHeight * dpr);
+    if (canvas.width !== w || canvas.height !== h) {
+      canvas.width = w;
+      canvas.height = h;
+    }
+    gl.viewport(0, 0, canvas.width, canvas.height);
+  }
+  window.addEventListener("resize", resize);
+  resize();
+
+  const VS = `#version 300 es
+  out vec2 vUv;
+  void main() {
+    vec2 p = vec2((gl_VertexID == 1) ? 3.0 : -1.0, (gl_VertexID == 2) ? 3.0 : -1.0);
+    vUv = vec2(p.x * 0.5 + 0.5, 0.5 - p.y * 0.5);
+    gl_Position = vec4(p, 0.0, 1.0);
+  }`;
+
+  const FS = `#version 300 es
+  precision highp float;
+  in vec2 vUv;
+  out vec4 fragColor;
+
+  uniform sampler2D uBg;
+  uniform sampler2D uHair;
+  uniform sampler2D uTail;
+  uniform sampler2D uBody;
+  uniform sampler2D uStar;
+
+  uniform float uTime;
+  uniform float uLightInt;
+  uniform float uWindStr;
+  uniform float uMicroOn;
+  uniform float uParticlesOn;
+  uniform float uParallaxStr;
+  uniform vec2 uRes;
+  uniform vec2 uCam;
+
+  uniform float uBreathChest;
+  uniform float uBreathShld;
+  uniform float uHeadDx;
+  uniform float uHeadDy;
+  uniform float uHeadAng;
+  uniform float uBlink;
+  uniform float uEarL;
+  uniform float uEarR;
+  uniform float uGustCurt;
+  uniform float uGustChar;
+
+  const float PI = 3.14159265;
+  const float DUR = 20.0;
+
+  float ss(float e0, float e1, float x) {
+    float t = clamp((x - e0) / (e1 - e0 + 1e-6), 0.0, 1.0);
+    return t * t * (3.0 - 2.0 * t);
+  }
+
+  float hash21(vec2 p) {
+    p = fract(p * vec2(123.34, 456.21));
+    p += dot(p, p + 45.32);
+    return fract(p.x * p.y);
+  }
+
+  vec3 applyCurtainEye(vec3 col, vec2 sp, float x0, float x1, vec3 ytC, vec3 ybC, vec3 lidCol, float lashThick) {
+    if (uBlink < 0.005 || sp.x < x0 || sp.x > x1) return col;
+    float u = clamp((sp.x - x0) / max(1.0, x1 - x0), 0.0, 1.0);
+    float om = 1.0 - u;
+    float hw = pow(max(0.0, sin(PI * u)), 0.50);
+    float yt = om*om*ytC.x + 2.0*om*u*ytC.y + u*u*ytC.z;
+    float yb = om*om*ybC.x + 2.0*om*u*ybC.y + u*u*ybC.z;
+    if (sp.y < yt - 6.0 || sp.y > yb + 5.0) return col;
+
+    float bp = ss(yt - 6.0, yt - 2.0, sp.y);
+    float arch = 0.14 + 0.10 * sin(PI * u);
+    float yClosed = arch * yt + (1.0 - arch) * yb;
+    float yLid = (yt + 2.0) + uBlink * (yClosed - (yt + 2.0));
+
+    if (sp.y < yLid) {
+      float vf = clamp((sp.y - yt) / max(1.0, yLid - yt), 0.0, 1.0);
+      vec3 skin = lidCol * (0.96 + 0.04 * sin(PI * vf * 0.85));
+      float ta = clamp((sp.y - (yt - 4.0)) / 3.5, 0.0, 1.0);
+      float aLid = ta * clamp(hw * 1.65, 0.0, 1.0) * min(1.0, uBlink * 4.5) * bp;
+      col = mix(col, skin, aLid);
+    } else if (sp.y <= yb + 3.5) {
+      if (uBlink > 0.88) {
+        float ba = clamp((yb + 3.5 - sp.y) / 3.5, 0.0, 1.0) * clamp(hw * 1.65, 0.0, 1.0) * ((uBlink - 0.88) / 0.12) * bp;
+        col = mix(col, lidCol, ba);
+      } else {
+        float db = clamp(sp.y - yLid, 0.0, 4.0);
+        float sh = (1.0 - db / 4.0) * 0.22 * hw * min(1.0, uBlink * 2.0) * bp;
+        col *= (1.0 - sh);
+      }
+    }
+
+    float lashH = lashThick * (0.40 + 0.60 * hw);
+    float dl = abs(sp.y - yLid);
+    if (dl < lashH) {
+      float la = pow(clamp(1.0 - dl / max(lashH, 1e-4), 0.0, 1.0), 1.2) * hw * min(1.0, uBlink * 2.5) * bp;
+      col = mix(col, vec3(0.22, 0.13, 0.18), la);
+    }
+    return col;
+  }
+
+  vec4 sampleTail(vec2 p) {
+    // Graceful unbroken feline S-wave pinned behind right hip/navy ribbon (1535, 815)
+    float tNorm = clamp(length(p - vec2(1535.0, 815.0)) / 360.0, 0.0, 1.0);
+    float bend = tNorm * tNorm;
+    float w = 2.0 * PI / DUR;
+    float wave = sin(uTime * w * 2.0 - tNorm * 1.6) * (0.55 + 0.45 * uWindStr);
+    float ang = radians(5.2 * wave * bend);
+    vec2 piv = vec2(1535.0, 815.0);
+    vec2 r = p - piv;
+    float c = cos(-ang), s = sin(-ang);
+    vec2 sp = vec2(r.x * c - r.y * s, r.x * s + r.y * c) + piv;
+    sp.x += 3.2 * sin(uTime * w * 2.0 - tNorm * 2.2) * bend;
+    vec2 uv = sp / vec2(1920.0, 1080.0);
+    if (uv.x < 0.0 || uv.x > 1.0 || uv.y < 0.0 || uv.y > 1.0) return vec4(0.0);
+    return texture(uTail, uv);
+  }
+
+  vec4 sampleBackHair(vec2 p) {
+    float w = 2.0 * PI / DUR;
+    float drop = ss(300.0, 760.0, p.y);
+    float side = ss(1240.0, 1345.0, p.x); // 0=left drape, 1=right drape
+    float gust = uGustChar * uWindStr;
+    float swL = sin(uTime * w * 2.0 - drop * 2.2 - 0.3) * gust;
+    float swR = sin(uTime * w * 2.0 - drop * 2.2 - 1.0) * gust;
+    float sw = mix(swL, swR, side);
+
+    vec2 dp = vec2(-uHeadDx, -uHeadDy);
+    float ca = cos(-uHeadAng), sa = sin(-uHeadAng);
+    vec2 rh = p - vec2(1295.0, 392.0);
+    dp += vec2(rh.x * ca - rh.y * sa + 1295.0, rh.x * sa + rh.y * ca + 392.0) - p;
+    dp.x += (7.0 * sw + 2.4 * sin(uTime * w * 3.0 - drop * 3.1) * gust) * drop * drop;
+    dp.y += (2.0 * abs(sw)) * drop * drop;
+
+    vec2 sp = p + dp * uMicroOn;
+    vec2 uv = sp / vec2(1920.0, 1080.0);
+    if (uv.x < 0.0 || uv.x > 1.0 || uv.y < 0.0 || uv.y > 1.0) return vec4(0.0);
+    return texture(uHair, uv);
+  }
+
+  vec4 sampleLivingBody(vec2 p) {
+    vec2 dp = vec2(0.0);
+    if (uMicroOn > 0.5) {
+      float w = 2.0 * PI / DUR;
+      float pinRHand = ss(790.0, 865.0, p.y) * (1.0 - ss(1045.0, 1125.0, p.x));
+      float pinSeat = ss(880.0, 970.0, p.y);
+      float pinUpper = 1.0 - clamp(max(pinRHand, pinSeat), 0.0, 1.0);
+
+      float headW = (1.0 - ss(355.0, 415.0, p.y)) * ss(1060.0, 1135.0, p.x) * (1.0 - ss(1495.0, 1570.0, p.x));
+      vec2 dc = vec2((p.x - 1290.0) / 140.0, (p.y - 530.0) / 120.0);
+      float chestW = exp(-dot(dc, dc) * 1.15) * pinUpper * (1.0 - 0.85 * headW);
+
+      vec2 dsl = vec2((p.x - 1180.0) / 82.0, (p.y - 465.0) / 72.0);
+      vec2 dsr = vec2((p.x - 1425.0) / 82.0, (p.y - 450.0) / 72.0);
+      float shldW = clamp(exp(-dot(dsl, dsl)) + exp(-dot(dsr, dsr)), 0.0, 1.0) * pinUpper;
+
+      // Level 1 Volumetric chest swell
+      dp.x += (-(p.x - 1290.0) * 0.025 * uBreathChest) * chestW;
+      dp.y += (-(p.y - 530.0) * 0.018 * uBreathChest + 4.3 * uBreathChest) * chestW;
+      // Level 2 Shoulders
+      dp.y += (3.3 * uBreathShld) * shldW;
+      dp.x += (-(p.x - 1290.0) * 0.009 * uBreathShld) * shldW;
+      // Level 3 Rigid head tilt around neck (1295, 392)
+      float ca = cos(-uHeadAng), sa = sin(-uHeadAng);
+      vec2 rh = p - vec2(1295.0, 392.0);
+      dp += (vec2(rh.x * ca - rh.y * sa + 1295.0, rh.x * sa + rh.y * ca + 392.0) - p - vec2(uHeadDx, uHeadDy)) * headW;
+
+      // Gentle raised left hand buoyant follow beneath floating 4-point Gemini star
+      float lhW = ss(1455.0, 1530.0, p.x) * (1.0 - ss(545.0, 625.0, p.y)) * (1.0 - headW);
+      float lhAng = radians(1.6 * sin(uTime * w * 3.0 - 0.35));
+      float cl = cos(-lhAng), sl = sin(-lhAng);
+      vec2 lrh = p - vec2(1515.0, 590.0);
+      dp += (vec2(lrh.x * cl - lrh.y * sl + 1515.0, lrh.x * sl + lrh.y * cl + 590.0) - p) * lhW;
+
+      // Level 4 Ahoge breeze + Organic Feline Cat-Ear Micro-Twitch!
+      float gust = uGustChar * uWindStr;
+      vec2 da = vec2((p.x - 1245.0) / 55.0, (p.y - 82.0) / 42.0);
+      float wa = sin(uTime * w * 3.0 + 0.4) * gust;
+      dp += vec2(-2.8 * wa, 1.4 * wa) * exp(-dot(da, da));
+
+      vec2 del = vec2((p.x - 1152.0) / 52.0, (p.y - 148.0) / 54.0);
+      float earLW = exp(-dot(del, del)) * (1.0 - ss(185.0, 215.0, p.y));
+      float angEL = radians(4.2 * (uEarL + 0.14 * gust * sin(uTime * w * 2.0)));
+      float cel = cos(-angEL), sel = sin(-angEL);
+      vec2 erl = p - vec2(1178.0, 185.0);
+      dp += (vec2(erl.x * cel - erl.y * sel + 1178.0, erl.x * sel + erl.y * cel + 185.0) - p) * earLW;
+
+      vec2 der = vec2((p.x - 1358.0) / 52.0, (p.y - 102.0) / 54.0);
+      float earRW = exp(-dot(der, der)) * (1.0 - ss(145.0, 175.0, p.y));
+      float angER = radians(-4.2 * (uEarR + 0.14 * gust * sin(uTime * w * 2.0 + 0.9)));
+      float cer = cos(-angER), ser = sin(-angER);
+      vec2 err = p - vec2(1345.0, 145.0);
+      dp += (vec2(err.x * cer - err.y * ser + 1345.0, err.x * ser + err.y * cer + 145.0) - p) * earRW;
+    }
+
+    vec2 sp = p + dp;
+    vec2 uv = sp / vec2(1920.0, 1080.0);
+    if (uv.x < 0.0 || uv.x > 1.0 || uv.y < 0.0 || uv.y > 1.0) return vec4(0.0);
+    vec4 body = texture(uBody, uv);
+    if (uMicroOn > 0.5 && uBlink >= 0.005) {
+      body.rgb = applyCurtainEye(body.rgb, sp, 1196.0, 1252.0, vec3(297.0, 275.0, 289.0), vec3(318.0, 324.0, 311.0), vec3(0.9765, 0.7490, 0.7137), 3.0);
+      body.rgb = applyCurtainEye(body.rgb, sp, 1292.0, 1356.0, vec3(271.0, 244.0, 261.0), vec3(289.0, 295.0, 281.0), vec3(0.9765, 0.7569, 0.7255), 3.2);
+    }
+    return body;
+  }
+
+  void main() {
+    float targetAsp = 16.0 / 9.0;
+    float curAsp = uRes.x / max(uRes.y, 1.0);
+    vec2 uv = vUv;
+    if (curAsp > targetAsp) {
+      float scale = targetAsp / curAsp;
+      uv.y = (uv.y - 0.5) * scale + 0.5;
+    } else {
+      float scale = curAsp / targetAsp;
+      uv.x = (uv.x - 0.5) * scale + 0.5;
+    }
+
+    vec2 pScreen = uv * vec2(1920.0, 1080.0);
+    vec2 cam = uCam * uParallaxStr;
+    vec2 pBase = (pScreen - vec2(960.0, 540.0)) / 1.018 + vec2(960.0, 540.0);
+    vec2 pBg = clamp(pBase + cam * vec2(6.0, 3.5), vec2(0.0), vec2(1920.0, 1080.0));
+    vec2 uvBg = pBg / vec2(1920.0, 1080.0);
+
+    float w = 2.0 * PI / DUR;
+    vec3 bg = texture(uBg, uvBg).rgb;
+    float lum = dot(bg, vec3(0.333));
+
+    // Midground Free-Hanging Sheer Lavender Curtains (strictly clipped away from wrought-iron mullions!)
+    float curtBright = ss(0.54, 0.65, lum) * (1.0 - ss(0.15, 0.25, abs(bg.b - bg.r)));
+    float diagRight = 1.0 - ss(745.0 + clamp(pBg.y - 130.0, 0.0, 520.0) * 0.62, 795.0 + clamp(pBg.y - 130.0, 0.0, 520.0) * 0.62, pBg.x);
+    float curtMask = ss(755.0, 805.0, pBg.x) * diagRight * ss(145.0, 310.0, pBg.y) * (1.0 - ss(690.0, 740.0, pBg.y)) * curtBright;
+    float rcurtMask = ss(1715.0, 1760.0, pBg.x) * ss(30.0, 180.0, pBg.y) * (1.0 - ss(410.0, 465.0, pBg.y)) * ss(0.42, 0.56, lum);
+
+    if ((curtMask > 0.01 || rcurtMask > 0.01) && uWindStr > 0.01) {
+      float cw = sin(uTime * w * 2.0 - 0.25) * 0.55 + 0.45 * sin(uTime * w * 3.0 + 0.8);
+      vec2 cOff = vec2(-5.5 * uGustCurt * (0.55 + 0.45 * cw), 1.6 * uGustCurt * cos(uTime * w * 2.0)) * curtMask * uWindStr
+                + vec2(-4.0 * uGustCurt * (0.55 + 0.45 * cw), 1.2 * uGustCurt * cos(uTime * w * 2.0 + 0.6)) * rcurtMask * uWindStr;
+      vec3 bgCurt = texture(uBg, clamp((pBg + cOff) / vec2(1920.0, 1080.0), vec2(0.0), vec2(1.0))).rgb;
+      bg = mix(bg, bgCurt, clamp((curtMask + rcurtMask) * 1.25, 0.0, 1.0));
+    }
+
+    // 1a. Slow 20s Sunset-to-Starlight Horizon Breathing
+    vec2 ds = (pBg - vec2(590.0, 560.0)) / vec2(320.0, 110.0);
+    float sunM = exp(-dot(ds, ds)) * (1.0 - curtMask);
+    float sunW = (0.055 * sin(uTime * w - 0.4) + 0.015) * uLightInt;
+    bg += sunM * sunW * vec3(0.95, 0.55, 0.32);
+
+    // 1b. Poetic Animated Shooting Stars (upper-right -> lower-left inside left arch, occluded behind left curtain & wisteria!)
+    vec2 archD = (pBg - vec2(510.0, 360.0)) / vec2(232.0, 272.0);
+    float skyMask = (1.0 - ss(0.86, 1.0, dot(archD, archD))) * ss(275.0, 305.0, pBg.x) * (1.0 - ss(700.0, 730.0, pBg.x)) * ss(85.0, 120.0, pBg.y) * (1.0 - curtMask) * ss(0.28, 0.38, lum);
+    if (uParticlesOn > 0.5 && skyMask > 0.01 && pBg.y < 460.0) {
+      float tMod = mod(uTime, DUR);
+      for (int m = 0; m < 2; m++) {
+        float mStart = (m == 0) ? 6.4 : 15.2;
+        float mDur = (m == 0) ? 1.6 : 1.35;
+        float mPow = (m == 0) ? 1.0 : 0.65;
+        if (tMod >= mStart && tMod <= mStart + mDur) {
+          float p = (tMod - mStart) / mDur;
+          float env = pow(max(0.0, sin(p * PI)), 0.75) * mPow;
+          vec2 s0 = (m == 0) ? vec2(680.0, 125.0) : vec2(650.0, 175.0);
+          vec2 s1 = (m == 0) ? vec2(295.0, 395.0) : vec2(315.0, 415.0);
+          vec2 head = mix(s0, s1, p);
+          vec2 tail = mix(s0, s1, max(0.0, p - 0.32));
+          vec2 ba = head - tail;
+          float h = clamp(dot(pBg - tail, ba) / max(dot(ba, ba), 1e-4), 0.0, 1.0);
+          float dist = length(pBg - (tail + ba * h));
+          float core = exp(-dist * dist / (1.8 + 3.2 * h)) * pow(h, 1.6);
+          float headGlow = exp(-dot(pBg - head, pBg - head) / 14.0) * 1.1;
+          bg += (core * 0.85 + headGlow) * env * skyMask * vec3(0.92, 0.82, 1.0) * uLightInt;
+        }
+      }
+    }
+
+    // 1c. Warm Antique Brass Lantern Flame Flicker & Golden Table Pool
+    float lFlick = 0.50 + 0.30 * sin(uTime * w * 5.0) + 0.20 * sin(uTime * w * 9.0 + 1.4);
+    vec2 dlc = (pBg - vec2(132.0, 808.0)) / vec2(36.0, 48.0);
+    vec2 dlp = (pBg - vec2(230.0, 865.0)) / vec2(260.0, 195.0);
+    bg += (exp(-dot(dlc, dlc)) * (0.055 + 0.070 * lFlick) + exp(-dot(dlp, dlp)) * (0.015 + 0.028 * lFlick)) * vec3(1.0, 0.74, 0.30) * uLightInt;
+
+    // 1d. Delicate Twilight Prism Motes rising softly from open star-atlas (left side only!)
+    if (uParticlesOn > 0.5 && pBg.x > 200.0 && pBg.x < 760.0 && pBg.y > 560.0 && pBg.y < 930.0) {
+      vec3 moteSum = vec3(0.0);
+      for (int i = 0; i < 14; i++) {
+        float fi = float(i);
+        float s1 = hash21(vec2(fi, 2.7));
+        float s2 = hash21(vec2(fi, 9.1));
+        float spd = (mod(fi, 2.0) < 0.5) ? 1.0 : 2.0;
+        float frac = fract(uTime * spd / DUR + s2);
+        vec2 mp = vec2(240.0 + s1 * 440.0 + 24.0 * sin(frac * 2.0 * PI + fi) + 16.0 * frac * uGustCurt * uWindStr, 910.0 - frac * 170.0);
+        float d2 = dot(pBg - mp, pBg - mp);
+        float a = sin(frac * PI) * 0.50;
+        vec3 mc = (mod(fi, 3.0) < 0.5) ? vec3(1.0, 0.78, 0.42) : ((mod(fi, 3.0) < 1.5) ? vec3(0.95, 0.65, 1.0) : vec3(0.55, 0.85, 1.0));
+        moteSum += mc * (exp(-d2 / 14.0) * 0.42 + exp(-d2 / 68.0) * 0.18) * a;
+      }
+      bg += moteSum * uLightInt;
+    }
+
+    // 2. Foreground Character Live2D Plane (gentle cohesive parallax)
+    vec2 pFg = pBase + cam * vec2(12.0, 6.5);
+    vec3 col = bg;
+
+    vec4 tail = sampleTail(pFg);
+    col = mix(col, tail.rgb, tail.a);
+
+    vec4 hair = sampleBackHair(pFg);
+    col = mix(col, hair.rgb, hair.a);
+
+    vec4 body = sampleLivingBody(pFg);
+    col = mix(col, body.rgb, body.a);
+
+    // 3. Co-Planar Floating Iridescent 4-Point Gemini Star (T = 6.67s gentle hover + tilt + prism glow!)
+    vec2 stCen = vec2(1575.0, 320.0);
+    vec2 stOff = vec2(2.4 * sin(uTime * w * 3.0), 4.6 * cos(uTime * w * 3.0 - 0.3)) * uMicroOn;
+    float stAng = radians(3.2 * sin(uTime * w * 3.0 + 0.4)) * uMicroOn;
+    vec2 sr = pFg - stOff - stCen;
+    float sc = cos(-stAng), ssA = sin(-stAng);
+    vec2 pSt = vec2(sr.x * sc - sr.y * ssA, sr.x * ssA + sr.y * sc) + stCen;
+    // Soft luminous prism aura behind floating 4-point star
+    float aura = exp(-dot(sr, sr) / 2600.0) * (0.14 + 0.10 * sin(uTime * w * 3.0)) * uLightInt;
+    col += aura * vec3(0.86, 0.78, 1.0);
+    vec2 uvSt = pSt / vec2(1920.0, 1080.0);
+    if (uvSt.x > 0.77 && uvSt.x < 0.88 && uvSt.y > 0.21 && uvSt.y < 0.39) {
+      vec4 st = texture(uStar, uvSt);
+      float pulse = 1.0 + 0.16 * sin(uTime * w * 3.0) * uLightInt;
+      col = mix(col, clamp(st.rgb * pulse, 0.0, 1.0), st.a);
+    }
+
+    // 4. Subtle Cinema Lens Vignette
+    vec2 vn = vec2((pScreen.x - 960.0) / 1160.0, (pScreen.y - 540.0) / 700.0);
+    col *= 1.0 - 0.10 * clamp(dot(vn, vn) - 0.42, 0.0, 1.0);
+
+    fragColor = vec4(clamp(col, 0.0, 1.0), 1.0);
+  }`;
+
+  function compile(type, src) {
+    const s = gl.createShader(type);
+    gl.shaderSource(s, src);
+    gl.compileShader(s);
+    if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(s));
+    return s;
+  }
+  const prog = gl.createProgram();
+  gl.attachShader(prog, compile(gl.VERTEX_SHADER, VS));
+  gl.attachShader(prog, compile(gl.FRAGMENT_SHADER, FS));
+  gl.linkProgram(prog);
+  if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(prog));
+  gl.useProgram(prog);
+
+  const locs = {};
+  for (const name of [
+    "uBg", "uHair", "uTail", "uBody", "uStar",
+    "uTime", "uLightInt", "uWindStr", "uMicroOn", "uParticlesOn", "uParallaxStr", "uRes", "uCam",
+    "uBreathChest", "uBreathShld", "uHeadDx", "uHeadDy", "uHeadAng", "uBlink", "uEarL", "uEarR", "uGustCurt", "uGustChar"
+  ]) locs[name] = gl.getUniformLocation(prog, name);
+
+  let loadedCount = 0;
+  function loadTex(url, unit, uName) {
+    const tex = gl.createTexture();
+    gl.activeTexture(gl.TEXTURE0 + unit);
+    gl.bindTexture(gl.TEXTURE_2D, tex);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array([20, 18, 38, 0]));
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+    gl.uniform1i(locs[uName], unit);
+
+    const img = new Image();
+    img.crossOrigin = "anonymous";
+    img.onload = () => {
+      gl.activeTexture(gl.TEXTURE0 + unit);
+      gl.bindTexture(gl.TEXTURE_2D, tex);
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, img);
+      loadedCount++;
+      if (loadedCount >= 5) loadingEl.style.opacity = "0";
+    };
+    img.src = url;
+  }
+
+  loadTex("assets/bg.webp", 0, "uBg");
+  loadTex("assets/hair.webp", 1, "uHair");
+  loadTex("assets/tail.webp", 2, "uTail");
+  loadTex("assets/body.webp", 3, "uBody");
+  loadTex("assets/star.webp", 4, "uStar");
+
+  function asymmetricBreath(t, period) {
+    const p = ((t % period) + period) % period / period;
+    if (p < 0.34) {
+      const u = p / 0.34;
+      return -0.35 + 1.35 * (0.5 - 0.5 * Math.cos(Math.PI * u));
+    } else if (p < 0.43) {
+      return 1.0 - 0.04 * ((p - 0.34) / 0.09);
+    } else if (p < 0.80) {
+      const u = (p - 0.43) / 0.37;
+      return 0.96 - 1.31 * (0.5 - 0.5 * Math.cos(Math.PI * u));
+    }
+    return -0.35;
+  }
+
+  function twilightGust(t) {
+    const w = 2.0 * Math.PI / 20.0;
+    const g1 = Math.exp(-Math.pow(Math.sin(0.5 * (w * t - 1.2)), 2) / 0.14);
+    const g2 = 0.74 * Math.exp(-Math.pow(Math.sin(0.5 * (w * t - 4.4)), 2) / 0.18);
+    return 0.20 + 0.10 * Math.sin(w * t * 2.0) + 0.80 * (g1 + g2);
+  }
+
+  function blinkAmount(t) {
+    const tm = ((t % 20.0) + 20.0) % 20.0;
+    let b = 0.0;
+    for (const bt of [4.4, 13.6]) {
+      const d = tm - bt;
+      if (d >= 0.0 && d <= 0.34) {
+        const p = d / 0.34;
+        const v = (p < 0.42) ? (p / 0.42) : ((p < 0.54) ? 1.0 : (1.0 - (p - 0.54) / 0.46));
+        b = Math.max(b, v * v * (3.0 - 2.0 * v));
+      }
+    }
+    return b;
+  }
+
+  function earTwitch(t, trigger) {
+    const d = (((t % 20.0) + 20.0) % 20.0) - trigger;
+    if (d >= 0.0 && d <= 0.34) {
+      const p = d / 0.34;
+      return Math.sin(p * Math.PI) * Math.exp(-2.2 * p) * 1.45;
+    }
+    return 0.0;
+  }
+
+  const t0 = performance.now();
+  function frame(now) {
+    const t = (now - t0) * 0.001;
+    mouseSx += (mouseTx - mouseSx) * 0.06;
+    mouseSy += (mouseTy - mouseSy) * 0.06;
+
+    const bC = asymmetricBreath(t, 5.0);
+    const bS = asymmetricBreath(t - 0.14, 5.0);
+    const bH = asymmetricBreath(t - 0.26, 5.0);
+
+    gl.uniform1f(locs.uTime, t);
+    gl.uniform1f(locs.uLightInt, cfg.lighting_story_intensity);
+    gl.uniform1f(locs.uWindStr, cfg.wind_strength);
+    gl.uniform1f(locs.uMicroOn, cfg.micro_acting_enabled ? 1.0 : 0.0);
+    gl.uniform1f(locs.uParticlesOn, cfg.enable_particles ? 1.0 : 0.0);
+    gl.uniform1f(locs.uParallaxStr, cfg.parallax_strength);
+    gl.uniform2f(locs.uRes, canvas.width, canvas.height);
+    gl.uniform2f(locs.uCam, mouseSx, mouseSy);
+
+    gl.uniform1f(locs.uBreathChest, bC);
+    gl.uniform1f(locs.uBreathShld, bS);
+    gl.uniform1f(locs.uHeadDx, 0.9 * bH);
+    gl.uniform1f(locs.uHeadDy, -2.8 * bH);
+    gl.uniform1f(locs.uHeadAng, 1.35 * Math.PI / 180.0 * bH);
+    gl.uniform1f(locs.uBlink, blinkAmount(t));
+    gl.uniform1f(locs.uEarL, earTwitch(t, 3.2));
+    gl.uniform1f(locs.uEarR, earTwitch(t, 12.4));
+    gl.uniform1f(locs.uGustCurt, twilightGust(t));
+    gl.uniform1f(locs.uGustChar, twilightGust(t - 0.8));
+
+    gl.drawArrays(gl.TRIANGLES, 0, 3);
+    requestAnimationFrame(frame);
+  }
+  requestAnimationFrame(frame);
+})();
+</script>
+</body>
+</html>

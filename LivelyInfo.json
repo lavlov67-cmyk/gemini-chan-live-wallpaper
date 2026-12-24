@@ -1,0 +1,12 @@
+{
+  "AppVersion": "1.0.0.0",
+  "Title": "Gemini-chan — Twilight Starlight Conservatory Live2D",
+  "Thumbnail": "preview.jpg",
+  "Preview": "preview.jpg",
+  "Desc": "60fps WebGL 2.0 Live2D desktop wallpaper of Gemini-chan (哈基米猫猫) in a golden-twilight starlight glass conservatory.",
+  "Author": "lavlov67-cmyk (Community Fanwork)",
+  "License": "MIT (Code) / CC BY-NC-SA 4.0 (Art)",
+  "Contact": "https://github.com/lavlov67-cmyk/gemini-chan-live-wallpaper",
+  "Type": 1,
+  "FileName": "index.html"
+}
