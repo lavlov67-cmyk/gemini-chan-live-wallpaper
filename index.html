@@ -4,19 +4,19 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <meta name="google" content="notranslate">
-<title>Gemini-chan — Twilight Starlight Conservatory Live2D Wallpaper</title>
+<title>Gemini-chan — Cloud-Top Multimodal Atelier Live2D</title>
 <style>
   html, body { margin: 0; padding: 0; width: 100%; height: 100%; overflow: hidden; background: #141226; }
   canvas { display: block; width: 100vw; height: 100vh; }
   #loading {
     position: fixed; inset: 0; display: flex; align-items: center; justify-content: center;
-    background: #141226; color: #d5b8ff; font: 500 15px/1.4 system-ui, -apple-system, sans-serif;
+    background: #141226; color: #e6ccff; font: 500 15px/1.4 system-ui, -apple-system, sans-serif;
     letter-spacing: 0.04em; transition: opacity 0.45s ease; pointer-events: none; z-index: 10;
   }
 </style>
 </head>
 <body>
-<div id="loading">Loading Gemini-chan Twilight Conservatory Live2D...</div>
+<div id="loading">Loading Gemini-chan Cloud-Top Multimodal Atelier...</div>
 <canvas id="gl"></canvas>
 <script>
 (() => {
@@ -28,12 +28,13 @@
     return;
   }
 
+  // Wallpaper Engine User Properties
   const cfg = {
     enable_particles: true,
     lighting_story_intensity: 1.0,
     wind_strength: 1.0,
     micro_acting_enabled: true,
-    parallax_strength: 0.65,
+    parallax_strength: 0.50,
   };
 
   window.wallpaperPropertyListener = {
@@ -45,6 +46,7 @@
       if (props.parallax_strength) cfg.parallax_strength = Number(props.parallax_strength.value) / 100.0;
     }
   };
+
   window.livelyPropertyListener = (name, val) => {
     if (name === "enable_particles") cfg.enable_particles = !!val;
     if (name === "lighting_story_intensity") cfg.lighting_story_intensity = Number(val) / 100.0;
@@ -61,8 +63,8 @@
 
   function resize() {
     const dpr = Math.min(window.devicePixelRatio || 1, 2);
-    const w = Math.round(window.innerWidth * dpr);
-    const h = Math.round(window.innerHeight * dpr);
+    const w = Math.max(1, Math.round(window.innerWidth * dpr));
+    const h = Math.max(1, Math.round(window.innerHeight * dpr));
     if (canvas.width !== w || canvas.height !== h) {
       canvas.width = w;
       canvas.height = h;
@@ -86,10 +88,17 @@
   out vec4 fragColor;
 
   uniform sampler2D uBg;
-  uniform sampler2D uHair;
+  uniform sampler2D uChimes;
   uniform sampler2D uTail;
+  uniform sampler2D uHair;
   uniform sampler2D uBody;
+  uniform sampler2D uCastle;
+  uniform sampler2D uCherry;
+  uniform sampler2D uWave;
   uniform sampler2D uStar;
+  uniform sampler2D uMasks;       // R = skyMullion, G = deskKeep, B = rArmMask
+  uniform sampler2D uHelixBack;   // 450x575 live 3D rotating cosmic gas (z < 0, BEHIND castle)
+  uniform sampler2D uHelixFront;  // 450x575 live 3D rotating cosmic gas (z >= 0, IN FRONT OF castle)
 
   uniform float uTime;
   uniform float uLightInt;
@@ -108,8 +117,16 @@
   uniform float uBlink;
   uniform float uEarL;
   uniform float uEarR;
-  uniform float uGustCurt;
+  uniform float uGustNow;
   uniform float uGustChar;
+
+  // Dynamic 5-Size Random Meteor Shower Uniforms (1 random meteor per 20s bucket, strictly x < 960, ±15 deg parallel)
+  uniform vec2 uMeteorP0;
+  uniform vec2 uMeteorP1;
+  uniform float uMeteorU;       // [0..1] when active, <0 when inactive
+  uniform float uMeteorSize;    // 0.42 .. 1.00
+  uniform float uMeteorBright;  // 0.46 .. 1.00
+  uniform float uMeteorTail;    // 0.18 .. 0.26
 
   const float PI = 3.14159265;
   const float DUR = 20.0;
@@ -119,144 +136,214 @@
     return t * t * (3.0 - 2.0 * t);
   }
 
-  float hash21(vec2 p) {
-    p = fract(p * vec2(123.34, 456.21));
-    p += dot(p, p + 45.32);
-    return fract(p.x * p.y);
+  vec3 blendScreen(vec3 d, vec3 s) {
+    return 1.0 - (1.0 - clamp(d, 0.0, 1.0)) * (1.0 - clamp(s, 0.0, 1.0));
   }
 
+  vec2 rot2D(vec2 p, vec2 piv, float ang) {
+    float c = cos(-ang), s = sin(-ang);
+    vec2 r = p - piv;
+    return vec2(r.x * c - r.y * s, r.x * s + r.y * c) + piv;
+  }
+
+  // Exact sub-pixel calibrated Heterochromia Eyelid Curtain Blink (6-frame microscope verified!)
   vec3 applyCurtainEye(vec3 col, vec2 sp, float x0, float x1, vec3 ytC, vec3 ybC, vec3 lidCol, float lashThick) {
     if (uBlink < 0.005 || sp.x < x0 || sp.x > x1) return col;
     float u = clamp((sp.x - x0) / max(1.0, x1 - x0), 0.0, 1.0);
     float om = 1.0 - u;
-    float hw = pow(max(0.0, sin(PI * u)), 0.50);
+    float hw = pow(max(0.0, sin(PI * u)), 0.72);
     float yt = om*om*ytC.x + 2.0*om*u*ytC.y + u*u*ytC.z;
     float yb = om*om*ybC.x + 2.0*om*u*ybC.y + u*u*ybC.z;
-    if (sp.y < yt - 6.0 || sp.y > yb + 5.0) return col;
+    if (sp.y < yt - 5.0 || sp.y > yb + 5.5) return col;
 
-    float bp = ss(yt - 6.0, yt - 2.0, sp.y);
+    float bp = ss(yt - 4.0, yt + 0.5, sp.y);
     float arch = 0.14 + 0.10 * sin(PI * u);
     float yClosed = arch * yt + (1.0 - arch) * yb;
-    float yLid = (yt + 2.0) + uBlink * (yClosed - (yt + 2.0));
+    float yLid = (yt + 1.5) + uBlink * (yClosed - (yt + 1.5));
+    float hCov = clamp(hw * 1.45, 0.0, 1.0);
 
     if (sp.y < yLid) {
       float vf = clamp((sp.y - yt) / max(1.0, yLid - yt), 0.0, 1.0);
       vec3 skin = lidCol * (0.96 + 0.04 * sin(PI * vf * 0.85));
-      float ta = clamp((sp.y - (yt - 4.0)) / 3.5, 0.0, 1.0);
-      float aLid = ta * clamp(hw * 1.65, 0.0, 1.0) * min(1.0, uBlink * 4.5) * bp;
+      float ta = clamp((sp.y - (yt - 3.5)) / 3.5, 0.0, 1.0);
+      float aLid = ta * hCov * min(1.0, uBlink * 4.5) * bp;
       col = mix(col, skin, aLid);
-    } else if (sp.y <= yb + 3.5) {
-      if (uBlink > 0.88) {
-        float ba = clamp((yb + 3.5 - sp.y) / 3.5, 0.0, 1.0) * clamp(hw * 1.65, 0.0, 1.0) * ((uBlink - 0.88) / 0.12) * bp;
+    } else if (sp.y <= yb + 4.5) {
+      if (uBlink > 0.84) {
+        float ba = clamp((yb + 4.5 - sp.y) / 4.2, 0.0, 1.0) * hCov * ((uBlink - 0.84) / 0.16) * bp;
         col = mix(col, lidCol, ba);
       } else {
-        float db = clamp(sp.y - yLid, 0.0, 4.0);
-        float sh = (1.0 - db / 4.0) * 0.22 * hw * min(1.0, uBlink * 2.0) * bp;
+        float db = clamp(sp.y - yLid, 0.0, 4.5);
+        float sh = (1.0 - db / 4.5) * 0.22 * hw * min(1.0, uBlink * 2.0) * bp;
         col *= (1.0 - sh);
       }
     }
 
-    float lashH = lashThick * (0.40 + 0.60 * hw);
+    float lashH = lashThick * (0.35 + 0.65 * hw);
     float dl = abs(sp.y - yLid);
     if (dl < lashH) {
       float la = pow(clamp(1.0 - dl / max(lashH, 1e-4), 0.0, 1.0), 1.2) * hw * min(1.0, uBlink * 2.5) * bp;
-      col = mix(col, vec3(0.22, 0.13, 0.18), la);
+      col = mix(col, vec3(0.22, 0.12, 0.17), la);
     }
     return col;
   }
 
-  vec4 sampleTail(vec2 p) {
-    // Graceful unbroken feline S-wave pinned behind right hip/navy ribbon (1535, 815)
-    float tNorm = clamp(length(p - vec2(1535.0, 815.0)) / 360.0, 0.0, 1.0);
-    float bend = tNorm * tNorm;
-    float w = 2.0 * PI / DUR;
-    float wave = sin(uTime * w * 2.0 - tNorm * 1.6) * (0.55 + 0.45 * uWindStr);
-    float ang = radians(5.2 * wave * bend);
-    vec2 piv = vec2(1535.0, 815.0);
-    vec2 r = p - piv;
-    float c = cos(-ang), s = sin(-ang);
-    vec2 sp = vec2(r.x * c - r.y * s, r.x * s + r.y * c) + piv;
-    sp.x += 3.2 * sin(uTime * w * 2.0 - tNorm * 2.2) * bend;
-    vec2 uv = sp / vec2(1920.0, 1080.0);
-    if (uv.x < 0.0 || uv.x > 1.0 || uv.y < 0.0 || uv.y > 1.0) return vec4(0.0);
-    return texture(uTail, uv);
+  // Random 5-Size Parallel Left-of-Centerline Meteor Shower (occluded cleanly behind bronze mullions!)
+  vec3 evalMeteor(vec2 p, float skyMask) {
+    if (uParticlesOn < 0.5 || uMeteorU < 0.0 || uMeteorU > 1.0 || skyMask < 0.01) return vec3(0.0);
+    float fade = pow(max(0.0, sin(uMeteorU * PI)), 0.75) * uMeteorBright;
+    vec2 head = mix(uMeteorP0, uMeteorP1, uMeteorU);
+    vec2 tail = mix(uMeteorP0, uMeteorP1, max(0.0, uMeteorU - uMeteorTail));
+    vec2 seg = head - tail;
+    float segLen2 = max(dot(seg, seg), 1e-4);
+    float h = clamp(dot(p - tail, seg) / segLen2, 0.0, 1.0);
+    vec2 closest = tail + seg * h;
+    float d = length(p - closest);
+    float wCore = (0.75 + 1.95 * h) * uMeteorSize;
+    float wGlow = (3.8 + 4.5 * h) * uMeteorSize;
+    float core = exp(-(d * d) / max(0.3, wCore * wCore)) * pow(h, 2.0);
+    float glow = exp(-(d * d) / max(2.0, wGlow * wGlow)) * pow(h, 1.4) * 0.55;
+    float headD = length(p - head);
+    float headR = 2.6 * uMeteorSize;
+    float headDot = exp(-(headD * headD) / max(0.5, headR * headR)) * 1.35;
+    float inten = (core + glow + headDot) * fade * skyMask;
+    return vec3(0.92, 0.96, 1.0) * inten;
   }
 
-  vec4 sampleBackHair(vec2 p) {
+  // 6-Element Independent Pendulum Wind Assembly (3 celestial vellum cards + 3 crystal chimes, 0px window wobble!)
+  vec4 samplePendulumChimes(vec2 p) {
+    if (p.x < 1320.0 || p.x > 1860.0 || p.y < 52.0 || p.y > 395.0) return vec4(0.0);
+    float gust = uGustNow * uWindStr;
     float w = 2.0 * PI / DUR;
-    float drop = ss(300.0, 760.0, p.y);
-    float side = ss(1240.0, 1345.0, p.x); // 0=left drape, 1=right drape
+    vec2 dp = vec2(0.0);
+
+    // 6 independent hinges matching exact wooden clip & top hook pixel coordinates
+    const vec4 boxes[6] = vec4[6](
+      vec4(1368.0, 1460.0, 184.0, 310.0), // Card 1 (moon)
+      vec4(1468.0, 1562.0, 192.0, 326.0), // Card 2 (orbit)
+      vec4(1582.0, 1688.0, 174.0, 306.0), // Card 3 (planet)
+      vec4(1688.0, 1756.0, 126.0, 376.0), // Chime 1 (longest star)
+      vec4(1746.0, 1802.0,  92.0, 255.0), // Chime 2 (middle star)
+      vec4(1792.0, 1850.0, 104.0, 318.0)  // Chime 3 (rightmost star)
+    );
+    const vec2 pivs[6] = vec2[6](
+      vec2(1422.0, 190.0), vec2(1515.0, 198.0), vec2(1622.0, 182.0),
+      vec2(1722.0, 128.0), vec2(1774.0,  94.0), vec2(1818.0, 106.0)
+    );
+    const vec3 params[6] = vec3[6](
+      vec3(2.5, 0.00, 2.0), vec3(2.9, 0.55, 2.0), vec3(2.7, 1.05, 2.0),
+      vec3(3.6, 0.30, 3.0), vec3(2.9, 0.85, 3.0), vec3(3.1, 1.35, 3.0)
+    );
+
+    for (int i = 0; i < 6; i++) {
+      vec4 b = boxes[i];
+      if (p.x >= b.x && p.x <= b.y && p.y >= b.z && p.y <= b.w) {
+        float hinge = ss(pivs[i].y + 2.0, pivs[i].y + 12.0, p.y);
+        float ang = radians(params[i].x * (0.45 * gust + 0.55 * gust * sin(uTime * w * params[i].z + params[i].y)));
+        dp += (rot2D(p, pivs[i], ang) - p) * hinge;
+      }
+    }
+    vec2 sp = p + dp;
+    vec2 uv = sp / vec2(1920.0, 1080.0);
+    return texture(uChimes, uv);
+  }
+
+  // Independent Lush Fluffy Cat Tail (T = 10.0s serene S-wave, clipped cleanly behind desk!)
+  vec4 sampleCatTail(vec2 p) {
+    if (p.x < 45.0 || p.x > 460.0 || p.y < 305.0 || p.y > 965.0) return vec4(0.0);
+    vec2 root = vec2(390.0, 885.0);
+    float tNorm = clamp(length(p - root) / 510.0, 0.0, 1.0);
+    float bend = tNorm * tNorm;
+    float w = 2.0 * PI / DUR;
+    float wave = (sin(uTime * w * 2.0 - tNorm * 1.8) + 0.25 * sin(uTime * w * 4.0 - tNorm * 2.6)) * (0.55 + 0.45 * uWindStr);
+    float ang = radians(-3.6 * wave * bend) * uMicroOn;
+    vec2 sp = rot2D(p, root, ang);
+    sp.x += (-3.4 * sin(uTime * w * 2.0 - tNorm * 2.2) * bend) * uMicroOn;
+    vec2 uv = sp / vec2(1920.0, 1080.0);
+    vec4 tCol = texture(uTail, uv);
+    float deskKeep = texture(uMasks, p / vec2(1920.0, 1080.0)).g;
+    tCol.a *= deskKeep;
+    return tCol;
+  }
+
+  // Independent Voluminous Back Hair (inherits head_tf + 0.8s breeze lag, clipped behind desk!)
+  vec4 sampleBackHair(vec2 p) {
+    if (p.x < 165.0 || p.x > 1015.0 || p.y < 120.0 || p.y > 970.0) return vec4(0.0);
+    float w = 2.0 * PI / DUR;
+    float drop = ss(360.0, 850.0, p.y);
+    float side = ss(690.0, 760.0, p.x); // 0=left waves, 1=right pink curls
     float gust = uGustChar * uWindStr;
-    float swL = sin(uTime * w * 2.0 - drop * 2.2 - 0.3) * gust;
-    float swR = sin(uTime * w * 2.0 - drop * 2.2 - 1.0) * gust;
+    float swL = sin(uTime * w * 2.0 - drop * 2.1 - 0.35) * gust;
+    float swR = sin(uTime * w * 2.0 - drop * 2.1 + 0.45) * gust;
     float sw = mix(swL, swR, side);
 
-    vec2 dp = vec2(-uHeadDx, -uHeadDy);
-    float ca = cos(-uHeadAng), sa = sin(-uHeadAng);
-    vec2 rh = p - vec2(1295.0, 392.0);
-    dp += vec2(rh.x * ca - rh.y * sa + 1295.0, rh.x * sa + rh.y * ca + 392.0) - p;
-    dp.x += (7.0 * sw + 2.4 * sin(uTime * w * 3.0 - drop * 3.1) * gust) * drop * drop;
-    dp.y += (2.0 * abs(sw)) * drop * drop;
+    float headFollow = 1.0 - ss(380.0, 640.0, p.y);
+    vec2 dp = (rot2D(p, vec2(722.0, 515.0), uHeadAng) - p - vec2(uHeadDx, uHeadDy)) * headFollow;
+    dp.x += (-5.2 * sw - 1.8 * sin(uTime * w * 3.0 - drop * 3.0) * gust) * drop * drop;
+    dp.y += (1.5 * abs(sw)) * drop * drop;
 
     vec2 sp = p + dp * uMicroOn;
     vec2 uv = sp / vec2(1920.0, 1080.0);
-    if (uv.x < 0.0 || uv.x > 1.0 || uv.y < 0.0 || uv.y > 1.0) return vec4(0.0);
-    return texture(uHair, uv);
+    vec4 hCol = texture(uHair, uv);
+    float deskKeep = texture(uMasks, p / vec2(1920.0, 1080.0)).g;
+    hCol.a *= deskKeep;
+    return hCol;
   }
 
+  // Gemini-chan Living Body Rig (4-Level Breath + Coupled Right-Elbow-to-Cheek Lock + Cat-Ear Twitch + Blink!)
   vec4 sampleLivingBody(vec2 p) {
+    if (p.x < 370.0 || p.x > 1235.0 || p.y < 45.0 || p.y > 965.0) return vec4(0.0);
     vec2 dp = vec2(0.0);
     if (uMicroOn > 0.5) {
       float w = 2.0 * PI / DUR;
-      float pinRHand = ss(790.0, 865.0, p.y) * (1.0 - ss(1045.0, 1125.0, p.x));
-      float pinSeat = ss(880.0, 970.0, p.y);
-      float pinUpper = 1.0 - clamp(max(pinRHand, pinSeat), 0.0, 1.0);
+      float pinUpper = 1.0 - ss(825.0, 892.0, p.y);
+      float headW = (1.0 - ss(465.0, 535.0, p.y)) * ss(430.0, 510.0, p.x) * (1.0 - ss(915.0, 995.0, p.x));
+      float rArmMask = texture(uMasks, p / vec2(1920.0, 1080.0)).b;
+      float rArmW = rArmMask * (1.0 - headW);
+      float rArmRamp = clamp((885.0 - p.y) / (885.0 - 465.0), 0.0, 1.0);
 
-      float headW = (1.0 - ss(355.0, 415.0, p.y)) * ss(1060.0, 1135.0, p.x) * (1.0 - ss(1495.0, 1570.0, p.x));
-      vec2 dc = vec2((p.x - 1290.0) / 140.0, (p.y - 530.0) / 120.0);
-      float chestW = exp(-dot(dc, dc) * 1.15) * pinUpper * (1.0 - 0.85 * headW);
+      vec2 dc = vec2((p.x - 725.0) / 145.0, (p.y - 675.0) / 135.0);
+      float chestW = exp(-dot(dc, dc) * 1.1) * pinUpper * (1.0 - 0.90 * headW) * (1.0 - 0.70 * rArmW);
 
-      vec2 dsl = vec2((p.x - 1180.0) / 82.0, (p.y - 465.0) / 72.0);
-      vec2 dsr = vec2((p.x - 1425.0) / 82.0, (p.y - 450.0) / 72.0);
-      float shldW = clamp(exp(-dot(dsl, dsl)) + exp(-dot(dsr, dsr)), 0.0, 1.0) * pinUpper;
+      vec2 dsl = vec2((p.x - 575.0) / 80.0, (p.y - 595.0) / 72.0);
+      vec2 dsr = vec2((p.x - 845.0) / 82.0, (p.y - 585.0) / 72.0);
+      float shldW = clamp(exp(-dot(dsl, dsl)) + exp(-dot(dsr, dsr)), 0.0, 1.0) * pinUpper * (1.0 - 0.80 * headW);
 
       // Level 1 Volumetric chest swell
-      dp.x += (-(p.x - 1290.0) * 0.025 * uBreathChest) * chestW;
-      dp.y += (-(p.y - 530.0) * 0.018 * uBreathChest + 4.3 * uBreathChest) * chestW;
+      dp.x += (-(p.x - 725.0) * 0.020 * uBreathChest) * chestW;
+      dp.y += (-(p.y - 675.0) * 0.015 * uBreathChest + 3.6 * uBreathChest) * chestW;
+
       // Level 2 Shoulders
-      dp.y += (3.3 * uBreathShld) * shldW;
-      dp.x += (-(p.x - 1290.0) * 0.009 * uBreathShld) * shldW;
-      // Level 3 Rigid head tilt around neck (1295, 392)
-      float ca = cos(-uHeadAng), sa = sin(-uHeadAng);
-      vec2 rh = p - vec2(1295.0, 392.0);
-      dp += (vec2(rh.x * ca - rh.y * sa + 1295.0, rh.x * sa + rh.y * ca + 392.0) - p - vec2(uHeadDx, uHeadDy)) * headW;
+      dp.y += (2.6 * uBreathShld) * shldW;
+      dp.x += (-(p.x - 725.0) * 0.008 * uBreathShld) * shldW;
 
-      // Gentle raised left hand buoyant follow beneath floating 4-point Gemini star
-      float lhW = ss(1455.0, 1530.0, p.x) * (1.0 - ss(545.0, 625.0, p.y)) * (1.0 - headW);
-      float lhAng = radians(1.6 * sin(uTime * w * 3.0 - 0.35));
-      float cl = cos(-lhAng), sl = sin(-lhAng);
-      vec2 lrh = p - vec2(1515.0, 590.0);
-      dp += (vec2(lrh.x * cl - lrh.y * sl + 1515.0, lrh.x * sl + lrh.y * cl + 590.0) - p) * lhW;
+      // Level 3 Rigid-preserving head micro-tilt (includes cheek-propping fingers!)
+      dp += (rot2D(p, vec2(722.0, 515.0), uHeadAng) - p - vec2(uHeadDx, uHeadDy)) * headW;
 
-      // Level 4 Ahoge breeze + Organic Feline Cat-Ear Micro-Twitch!
+      // COUPLED RIGHT FOREARM-TO-CHEEK KINEMATICS LOCK (0.0px cheek-finger shear, 0.0px elbow lift!)
+      vec2 cheekDisp = rot2D(vec2(612.0, 435.0), vec2(722.0, 515.0), uHeadAng) - vec2(612.0, 435.0) - vec2(uHeadDx, uHeadDy);
+      dp += cheekDisp * rArmRamp * rArmW;
+
+      // Pointing left forearm harmonic follow synced with +30% hovering 4-point Gemini star
+      float lhW = ss(935.0, 1020.0, p.x) * (1.0 - ss(780.0, 855.0, p.y)) * (1.0 - headW);
+      float lhAng = radians(-1.25 * sin(uTime * w * 3.0 - 0.35));
+      dp += (rot2D(p, vec2(975.0, 845.0), lhAng) - p) * lhW;
+
+      // Level 4 Ahoge bounce & Alternating Feline Cat-Ear Micro-Twitch
       float gust = uGustChar * uWindStr;
-      vec2 da = vec2((p.x - 1245.0) / 55.0, (p.y - 82.0) / 42.0);
+      vec2 da = vec2((p.x - 708.0) / 52.0, (p.y - 116.0) / 42.0);
       float wa = sin(uTime * w * 3.0 + 0.4) * gust;
-      dp += vec2(-2.8 * wa, 1.4 * wa) * exp(-dot(da, da));
+      dp += vec2(-2.8 * wa, 1.3 * wa) * exp(-dot(da, da));
 
-      vec2 del = vec2((p.x - 1152.0) / 52.0, (p.y - 148.0) / 54.0);
-      float earLW = exp(-dot(del, del)) * (1.0 - ss(185.0, 215.0, p.y));
-      float angEL = radians(4.2 * (uEarL + 0.14 * gust * sin(uTime * w * 2.0)));
-      float cel = cos(-angEL), sel = sin(-angEL);
-      vec2 erl = p - vec2(1178.0, 185.0);
-      dp += (vec2(erl.x * cel - erl.y * sel + 1178.0, erl.x * sel + erl.y * cel + 185.0) - p) * earLW;
+      vec2 del = vec2((p.x - 548.0) / 62.0, (p.y - 165.0) / 62.0);
+      float earLW = exp(-dot(del, del)) * (1.0 - ss(205.0, 240.0, p.y));
+      float angEL = radians(4.2 * (uEarL + 0.12 * gust * sin(uTime * w * 2.0)));
+      dp += (rot2D(p, vec2(575.0, 225.0), angEL) - p) * earLW;
 
-      vec2 der = vec2((p.x - 1358.0) / 52.0, (p.y - 102.0) / 54.0);
-      float earRW = exp(-dot(der, der)) * (1.0 - ss(145.0, 175.0, p.y));
-      float angER = radians(-4.2 * (uEarR + 0.14 * gust * sin(uTime * w * 2.0 + 0.9)));
-      float cer = cos(-angER), ser = sin(-angER);
-      vec2 err = p - vec2(1345.0, 145.0);
-      dp += (vec2(err.x * cer - err.y * ser + 1345.0, err.x * ser + err.y * cer + 145.0) - p) * earRW;
+      vec2 der = vec2((p.x - 815.0) / 58.0, (p.y - 140.0) / 60.0);
+      float earRW = exp(-dot(der, der)) * (1.0 - ss(182.0, 218.0, p.y));
+      float angER = radians(-4.2 * (uEarR + 0.12 * gust * sin(uTime * w * 2.0 + 0.9)));
+      dp += (rot2D(p, vec2(795.0, 195.0), angER) - p) * earRW;
     }
 
     vec2 sp = p + dp;
@@ -264,10 +351,135 @@
     if (uv.x < 0.0 || uv.x > 1.0 || uv.y < 0.0 || uv.y > 1.0) return vec4(0.0);
     vec4 body = texture(uBody, uv);
     if (uMicroOn > 0.5 && uBlink >= 0.005) {
-      body.rgb = applyCurtainEye(body.rgb, sp, 1196.0, 1252.0, vec3(297.0, 275.0, 289.0), vec3(318.0, 324.0, 311.0), vec3(0.9765, 0.7490, 0.7137), 3.0);
-      body.rgb = applyCurtainEye(body.rgb, sp, 1292.0, 1356.0, vec3(271.0, 244.0, 261.0), vec3(289.0, 295.0, 281.0), vec3(0.9765, 0.7569, 0.7255), 3.2);
+      body.rgb = applyCurtainEye(body.rgb, sp, 614.0, 712.0, vec3(377.0, 348.0, 369.0), vec3(401.0, 417.0, 399.0), vec3(0.9667, 0.7725, 0.7588), 3.2);
+      body.rgb = applyCurtainEye(body.rgb, sp, 756.0, 838.0, vec3(358.0, 333.0, 352.0), vec3(390.0, 402.0, 381.0), vec3(0.9706, 0.7922, 0.7608), 3.2);
     }
     return body;
+  }
+
+  // Calibrated Dynamic Radial Tablet Projector Light (y = 958 horizontal axis):
+  //   Above axis (dy <= 0): length -20% (x0.80), brightness -30% (x0.70)
+  //   Below axis (dy > 0):  length -50% (x0.50), intensity  -60% (x0.40)
+  vec3 evalTabletRays(vec2 p) {
+    if (p.x < 990.0 || p.x > 1520.0 || p.y < 560.0 || p.y > 1055.0) return vec3(0.0);
+    vec2 d = p - vec2(1254.0, 958.0);
+    float r = length(d) + 1e-4;
+    float phi = atan(d.x, -d.y); // 0 = straight up
+
+    float ca = cos(radians(16.0)), sa = sin(radians(16.0));
+    vec2 txy = vec2(d.x * ca - d.y * sa, d.x * sa + d.y * ca);
+
+    // Exact user split across horizontal axis dy = 0:
+    float isBelow = ss(-5.0, 5.0, d.y);
+    float rTabUp = length(vec2(txy.x / (142.0 * 0.80), txy.y / (40.0 * 0.80)));
+    float rTabDn = length(vec2(txy.x / (142.0 * 0.50), txy.y / (40.0 * 0.50)));
+    float rTab = mix(rTabUp, rTabDn, isBelow);
+    float intenHemi = mix(0.70, 0.40, isBelow);
+
+    float uCol = clamp((phi + 1.20) / 2.40, 0.0, 1.0);
+    vec3 prismRGB = vec3(
+      0.68 + 0.32 * pow(uCol, 0.85),
+      0.90 + 0.08 * sin(PI * uCol) - 0.18 * pow(uCol, 1.6),
+      1.00 - 0.14 * sin(PI * uCol) - 0.08 * uCol
+    );
+
+    float roiFade = ss(560.0, 655.0, p.y) * ss(990.0, 1035.0, p.x) * (1.0 - ss(1475.0, 1520.0, p.x)) * (1.0 - ss(1025.0, 1055.0, p.y));
+    float coneEnv = (1.0 - ss(0.72, 1.46, abs(phi))) * ss(-14.0, 6.0, -d.y) * roiFade;
+
+    float w = 2.0 * PI / DUR;
+    float raySharp = 0.5 + 0.5 * sin(22.0 * phi - w * uTime * 2.0 + 1.5 * sin(6.0 * phi + w * uTime * 1.0));
+    float rayMid   = 0.5 + 0.5 * sin(11.0 * phi + w * uTime * 3.0 + 1.2 * cos(4.0 * phi - w * uTime * 2.0));
+    float rayWide  = 0.5 + 0.5 * sin(5.0  * phi - w * uTime * 1.0 + 0.8 * sin(3.0 * phi + w * uTime * 2.0));
+    float rays = pow(raySharp, 4.2) * 0.72 + pow(rayMid, 2.8) * 0.52 + pow(rayWide, 2.0) * 0.24;
+
+    // Above horizontal axis: length reduced by exact 20% (x0.80)
+    float reach = (150.0 + 92.0 * cos(clamp(phi * 1.12, -1.5, 1.5))) * 0.80 * (0.88 + 0.16 * sin(w * uTime * 4.0 + 3.0 * phi));
+    float radFalloff = exp(-pow(r / max(reach, 35.0), 1.40)) * ss(4.0, 22.0, r);
+    float rayField = rays * radFalloff * coneEnv;
+
+    float corePulse = 0.88 + 0.14 * sin(w * uTime * 4.0);
+    float coreWhite = exp(-rTab * rTab * 6.5) * 0.82 * corePulse * roiFade * intenHemi;
+    float coreHalo  = exp(-rTab * rTab * 1.25) * 0.44 * corePulse * roiFade * intenHemi;
+    float cAng = atan(d.y, d.x);
+    float caustic = pow(0.5 + 0.5 * sin(10.0 * cAng - w * uTime * 2.0), 3.2) * exp(-rTab * rTab * 1.05) * 0.46 * roiFade * intenHemi;
+
+    vec3 outCol = prismRGB * (rayField * 0.96 * 0.70 + coreHalo + caustic)
+                + vec3(1.0, 0.98, 0.98) * (coreWhite + rayField * 0.22 * 0.70);
+    return clamp(outCol * 0.94 * uLightInt, 0.0, 1.0);
+  }
+
+  // Silky Real-Time Dual-Layer Honey-Tea Steam rising from teacup liquid surface (1692, 886)
+  float evalHoneyTeaSteam(vec2 p) {
+    if (uParticlesOn < 0.5 || p.x < 1540.0 || p.x > 1835.0 || p.y < 640.0 || p.y > 896.0) return 0.0;
+    float w = 2.0 * PI / DUR;
+    float gust = uGustNow * uWindStr;
+    float u = clamp((886.0 - p.y) / 195.0, 0.0, 1.0);
+    float acc = 0.0;
+
+    const vec4 rbs[3] = vec4[3](
+      vec4(-10.0, 4.0, 13.0, 0.0),
+      vec4( 12.0, 3.0, 15.0, 2.2),
+      vec4(  0.0, 5.0,  9.0, 4.1)
+    );
+    const vec2 ws[3] = vec2[3](
+      vec2(14.0, 0.42),
+      vec2(17.5, 0.36),
+      vec2(12.0, 0.26)
+    );
+
+    for (int i = 0; i < 3; i++) {
+      float scroll = u * 2.5 * PI - w * uTime * rbs[i].y + rbs[i].w;
+      float cx = 1692.0 + rbs[i].x - (24.0 * gust * pow(u, 1.35)) + rbs[i].z * (0.25 + 0.75 * u) * sin(scroll);
+      float sig = ws[i].x * (0.50 + 1.15 * u);
+      float dx = p.x - cx;
+      float rib = exp(-(dx * dx) / (2.0 * sig * sig));
+      float envV = ss(0.0, 0.10, u) * (1.0 - ss(0.55, 1.0, u));
+      float puff = 0.55 + 0.45 * sin(u * 3.0 * PI - w * uTime * rbs[i].y + float(i) * 1.7);
+      acc += rib * envV * puff * ws[i].y;
+    }
+    float edgeFade = ss(1540.0, 1578.0, p.x) * (1.0 - ss(1797.0, 1835.0, p.x)) * ss(640.0, 678.0, p.y) * (1.0 - ss(878.0, 892.0, p.y));
+    return clamp(acc * edgeFade, 0.0, 0.48);
+  }
+
+  // Gentle Horizon Sunset Dust Motes (physically consistent with single horizon sun, zero ceiling beams!)
+  vec3 evalHorizonMotes(vec2 p) {
+    if (uParticlesOn < 0.5 || p.x < 1140.0 || p.x > 1880.0 || p.y < 160.0 || p.y > 750.0) return vec3(0.0);
+    float w = 2.0 * PI / DUR;
+    vec3 acc = vec3(0.0);
+    for (int i = 0; i < 16; i++) {
+      float fi = float(i);
+      float h1 = fract(sin(fi * 12.9898 + 4.1414) * 43758.5453);
+      float h2 = fract(sin(fi * 78.2330 + 1.2345) * 24634.6345);
+      float h3 = fract(sin(fi * 39.4250 + 7.8901) * 19532.1234);
+      float cyc = (h3 > 0.5) ? 2.0 : 1.0;
+      float frac = fract((uTime * cyc / DUR) + h1);
+      float env = pow(max(0.0, sin(frac * PI)), 1.15);
+      float dist = 48.0 + 42.0 * h3;
+      vec2 mp = vec2(
+        1290.0 + 545.0 * h2 - dist * frac + 5.0 * sin(frac * 2.0 * PI + h1 * 6.28),
+        235.0 + 415.0 * h3 - 12.0 * frac + 5.5 * cos(frac * 2.0 * PI + h1 * 6.28)
+      );
+      float d = length(p - mp);
+      if (d < 10.0) {
+        float rad = 1.4 + 1.3 * h1;
+        float tw = (0.45 + 0.55 * (0.5 + 0.5 * sin(w * uTime * (cyc + 2.0) + h1 * 12.0))) * env;
+        float g = exp(-(d * d) / (rad * rad * 2.2)) * tw * 0.42;
+        acc += vec3(1.0, 0.84, 0.56) * g;
+      }
+    }
+    return acc * uLightInt;
+  }
+
+  // Helper to sample tight-cropped hologram RGBA/RGB textures mapped cleanly onto 1920x1080 coords
+  vec4 sampleBoxRGBA(sampler2D tex, vec2 p, vec4 box) {
+    vec2 uv = (p - box.xy) / (box.zw - box.xy);
+    if (uv.x < 0.0 || uv.x > 1.0 || uv.y < 0.0 || uv.y > 1.0) return vec4(0.0);
+    return texture(tex, uv);
+  }
+  vec3 sampleBoxRGB(sampler2D tex, vec2 p, vec4 box) {
+    vec2 uv = (p - box.xy) / (box.zw - box.xy);
+    if (uv.x < 0.0 || uv.x > 1.0 || uv.y < 0.0 || uv.y > 1.0) return vec3(0.0);
+    return texture(tex, uv).rgb;
   }
 
   void main() {
@@ -275,126 +487,98 @@
     float curAsp = uRes.x / max(uRes.y, 1.0);
     vec2 uv = vUv;
     if (curAsp > targetAsp) {
-      float scale = targetAsp / curAsp;
-      uv.y = (uv.y - 0.5) * scale + 0.5;
+      float sc = targetAsp / curAsp;
+      uv.y = (uv.y - 0.5) * sc + 0.5;
     } else {
-      float scale = curAsp / targetAsp;
-      uv.x = (uv.x - 0.5) * scale + 0.5;
+      float sc = curAsp / targetAsp;
+      uv.x = (uv.x - 0.5) * sc + 0.5;
     }
 
     vec2 pScreen = uv * vec2(1920.0, 1080.0);
     vec2 cam = uCam * uParallaxStr;
-    vec2 pBase = (pScreen - vec2(960.0, 540.0)) / 1.018 + vec2(960.0, 540.0);
-    vec2 pBg = clamp(pBase + cam * vec2(6.0, 3.5), vec2(0.0), vec2(1920.0, 1080.0));
-    vec2 uvBg = pBg / vec2(1920.0, 1080.0);
+    // Slight 1.8% overscan so subtle mouse parallax never reveals black screen borders
+    vec2 pBase = (pScreen - vec2(960.0, 540.0)) / (1.0 + 0.020 * uParallaxStr) + vec2(960.0, 540.0);
+
+    vec2 pBg   = pBase + cam * vec2( 4.0,  2.5);
+    vec2 pMid  = pBase + cam * vec2( 8.5,  5.0);
+    vec2 pChar = pBase + cam * vec2(13.0,  7.5);
+    vec2 pHolo = pBase + cam * vec2(17.0,  9.5);
 
     float w = 2.0 * PI / DUR;
-    vec3 bg = texture(uBg, uvBg).rgb;
-    float lum = dot(bg, vec3(0.333));
 
-    // Midground Free-Hanging Sheer Lavender Curtains (strictly clipped away from wrought-iron mullions!)
-    float curtBright = ss(0.54, 0.65, lum) * (1.0 - ss(0.15, 0.25, abs(bg.b - bg.r)));
-    float diagRight = 1.0 - ss(745.0 + clamp(pBg.y - 130.0, 0.0, 520.0) * 0.62, 795.0 + clamp(pBg.y - 130.0, 0.0, 520.0) * 0.62, pBg.x);
-    float curtMask = ss(755.0, 805.0, pBg.x) * diagRight * ss(145.0, 310.0, pBg.y) * (1.0 - ss(690.0, 740.0, pBg.y)) * curtBright;
-    float rcurtMask = ss(1715.0, 1760.0, pBg.x) * ss(30.0, 180.0, pBg.y) * (1.0 - ss(410.0, 465.0, pBg.y)) * ss(0.42, 0.56, lum);
+    // 1. Rigid Static Single-Sun Clean Background
+    vec3 col = texture(uBg, clamp(pBg / vec2(1920.0, 1080.0), 0.0, 1.0)).rgb;
 
-    if ((curtMask > 0.01 || rcurtMask > 0.01) && uWindStr > 0.01) {
-      float cw = sin(uTime * w * 2.0 - 0.25) * 0.55 + 0.45 * sin(uTime * w * 3.0 + 0.8);
-      vec2 cOff = vec2(-5.5 * uGustCurt * (0.55 + 0.45 * cw), 1.6 * uGustCurt * cos(uTime * w * 2.0)) * curtMask * uWindStr
-                + vec2(-4.0 * uGustCurt * (0.55 + 0.45 * cw), 1.2 * uGustCurt * cos(uTime * w * 2.0 + 0.6)) * rcurtMask * uWindStr;
-      vec3 bgCurt = texture(uBg, clamp((pBg + cOff) / vec2(1920.0, 1080.0), vec2(0.0), vec2(1.0))).rgb;
-      bg = mix(bg, bgCurt, clamp((curtMask + rcurtMask) * 1.25, 0.0, 1.0));
-    }
+    // 1a. Physically consistent single-sun horizon glow breathing centered on real sun (1655, 476)
+    vec2 sd = vec2((pBg.x - 1655.0) / 290.0, (pBg.y - 476.0) / 185.0);
+    float sunM = exp(-dot(sd, sd) * 1.15) * ss(1340.0, 1385.0, pBg.x) * (1.0 - ss(1845.0, 1875.0, pBg.x));
+    float sunB = 0.5 + 0.5 * sin(w * uTime - 0.5);
+    col += sunM * (vec3(0.036, 0.024, 0.008) * sunB + vec3(0.014, 0.009, 0.003)) * uLightInt;
 
-    // 1a. Slow 20s Sunset-to-Starlight Horizon Breathing
-    vec2 ds = (pBg - vec2(590.0, 560.0)) / vec2(320.0, 110.0);
-    float sunM = exp(-dot(ds, ds)) * (1.0 - curtMask);
-    float sunW = (0.055 * sin(uTime * w - 0.4) + 0.015) * uLightInt;
-    bg += sunM * sunW * vec3(0.95, 0.55, 0.32);
+    // 1b. Random 5-Size Parallel Meteor Shower strictly behind dark bronze window mullions & character!
+    float skyMask = texture(uMasks, clamp(pBg / vec2(1920.0, 1080.0), 0.0, 1.0)).r;
+    col += evalMeteor(pBg, skyMask) * uLightInt;
 
-    // 1b. Poetic Animated Shooting Stars (upper-right -> lower-left inside left arch, occluded behind left curtain & wisteria!)
-    vec2 archD = (pBg - vec2(510.0, 360.0)) / vec2(232.0, 272.0);
-    float skyMask = (1.0 - ss(0.86, 1.0, dot(archD, archD))) * ss(275.0, 305.0, pBg.x) * (1.0 - ss(700.0, 730.0, pBg.x)) * ss(85.0, 120.0, pBg.y) * (1.0 - curtMask) * ss(0.28, 0.38, lum);
-    if (uParticlesOn > 0.5 && skyMask > 0.01 && pBg.y < 460.0) {
-      float tMod = mod(uTime, DUR);
-      for (int m = 0; m < 2; m++) {
-        float mStart = (m == 0) ? 6.4 : 15.2;
-        float mDur = (m == 0) ? 1.6 : 1.35;
-        float mPow = (m == 0) ? 1.0 : 0.65;
-        if (tMod >= mStart && tMod <= mStart + mDur) {
-          float p = (tMod - mStart) / mDur;
-          float env = pow(max(0.0, sin(p * PI)), 0.75) * mPow;
-          vec2 s0 = (m == 0) ? vec2(680.0, 125.0) : vec2(650.0, 175.0);
-          vec2 s1 = (m == 0) ? vec2(295.0, 395.0) : vec2(315.0, 415.0);
-          vec2 head = mix(s0, s1, p);
-          vec2 tail = mix(s0, s1, max(0.0, p - 0.32));
-          vec2 ba = head - tail;
-          float h = clamp(dot(pBg - tail, ba) / max(dot(ba, ba), 1e-4), 0.0, 1.0);
-          float dist = length(pBg - (tail + ba * h));
-          float core = exp(-dist * dist / (1.8 + 3.2 * h)) * pow(h, 1.6);
-          float headGlow = exp(-dot(pBg - head, pBg - head) / 14.0) * 1.1;
-          bg += (core * 0.85 + headGlow) * env * skyMask * vec3(0.92, 0.82, 1.0) * uLightInt;
-        }
-      }
-    }
+    // 2. Midground Wind Leader: 6 Independent Pendulum Chimes & Celestial Cards (0.0px window wobble!)
+    vec4 ch = samplePendulumChimes(pMid);
+    col = mix(col, ch.rgb, ch.a);
 
-    // 1c. Warm Antique Brass Lantern Flame Flicker & Golden Table Pool
-    float lFlick = 0.50 + 0.30 * sin(uTime * w * 5.0) + 0.20 * sin(uTime * w * 9.0 + 1.4);
-    vec2 dlc = (pBg - vec2(132.0, 808.0)) / vec2(36.0, 48.0);
-    vec2 dlp = (pBg - vec2(230.0, 865.0)) / vec2(260.0, 195.0);
-    bg += (exp(-dot(dlc, dlc)) * (0.055 + 0.070 * lFlick) + exp(-dot(dlp, dlp)) * (0.015 + 0.028 * lFlick)) * vec3(1.0, 0.74, 0.30) * uLightInt;
-
-    // 1d. Delicate Twilight Prism Motes rising softly from open star-atlas (left side only!)
-    if (uParticlesOn > 0.5 && pBg.x > 200.0 && pBg.x < 760.0 && pBg.y > 560.0 && pBg.y < 930.0) {
-      vec3 moteSum = vec3(0.0);
-      for (int i = 0; i < 14; i++) {
-        float fi = float(i);
-        float s1 = hash21(vec2(fi, 2.7));
-        float s2 = hash21(vec2(fi, 9.1));
-        float spd = (mod(fi, 2.0) < 0.5) ? 1.0 : 2.0;
-        float frac = fract(uTime * spd / DUR + s2);
-        vec2 mp = vec2(240.0 + s1 * 440.0 + 24.0 * sin(frac * 2.0 * PI + fi) + 16.0 * frac * uGustCurt * uWindStr, 910.0 - frac * 170.0);
-        float d2 = dot(pBg - mp, pBg - mp);
-        float a = sin(frac * PI) * 0.50;
-        vec3 mc = (mod(fi, 3.0) < 0.5) ? vec3(1.0, 0.78, 0.42) : ((mod(fi, 3.0) < 1.5) ? vec3(0.95, 0.65, 1.0) : vec3(0.55, 0.85, 1.0));
-        moteSum += mc * (exp(-d2 / 14.0) * 0.42 + exp(-d2 / 68.0) * 0.18) * a;
-      }
-      bg += moteSum * uLightInt;
-    }
-
-    // 2. Foreground Character Live2D Plane (gentle cohesive parallax)
-    vec2 pFg = pBase + cam * vec2(12.0, 6.5);
-    vec3 col = bg;
-
-    vec4 tail = sampleTail(pFg);
+    // 3. Foreground Gemini-chan Live2D Rig (Cat Tail -> Back Hair -> Cheek-Locked Blinking Body)
+    vec4 tail = sampleCatTail(pChar);
     col = mix(col, tail.rgb, tail.a);
 
-    vec4 hair = sampleBackHair(pFg);
+    vec4 hair = sampleBackHair(pChar);
     col = mix(col, hair.rgb, hair.a);
 
-    vec4 body = sampleLivingBody(pFg);
+    vec4 body = sampleLivingBody(pChar);
     col = mix(col, body.rgb, body.a);
 
-    // 3. Co-Planar Floating Iridescent 4-Point Gemini Star (T = 6.67s gentle hover + tilt + prism glow!)
-    vec2 stCen = vec2(1575.0, 320.0);
-    vec2 stOff = vec2(2.4 * sin(uTime * w * 3.0), 4.6 * cos(uTime * w * 3.0 - 0.3)) * uMicroOn;
-    float stAng = radians(3.2 * sin(uTime * w * 3.0 + 0.4)) * uMicroOn;
-    vec2 sr = pFg - stOff - stCen;
-    float sc = cos(-stAng), ssA = sin(-stAng);
-    vec2 pSt = vec2(sr.x * sc - sr.y * ssA, sr.x * ssA + sr.y * sc) + stCen;
-    // Soft luminous prism aura behind floating 4-point star
-    float aura = exp(-dot(sr, sr) / 2600.0) * (0.14 + 0.10 * sin(uTime * w * 3.0)) * uLightInt;
-    col += aura * vec3(0.86, 0.78, 1.0);
-    vec2 uvSt = pSt / vec2(1920.0, 1080.0);
-    if (uvSt.x > 0.77 && uvSt.x < 0.88 && uvSt.y > 0.21 && uvSt.y < 0.39) {
-      vec4 st = texture(uStar, uvSt);
-      float pulse = 1.0 + 0.16 * sin(uTime * w * 3.0) * uLightInt;
-      col = mix(col, clamp(st.rgb * pulse, 0.0, 1.0), st.a);
-    }
+    // 4. Multi-Layer Floating Multimodal Hologram:
+    //    Calibrated Radial Rays -> 3D Helix BACK (z<0) -> Cherry Pane -> 3D Castle (+30% float!)
+    //    -> 3D Helix FRONT (z>=0) -> Waveform UI -> 4-Point Gemini Star (+30% float!)
+    float stDy = -5.2 * sin(w * uTime * 3.0); // +30% buoyancy, T = 6.67s
+    float caDy = -6.0 * sin(w * uTime * 2.0); // +30% levitation, T = 10.0s
 
-    // 4. Subtle Cinema Lens Vignette
-    vec2 vn = vec2((pScreen.x - 960.0) / 1160.0, (pScreen.y - 540.0) / 700.0);
-    col *= 1.0 - 0.10 * clamp(dot(vn, vn) - 0.42, 0.0, 1.0);
+    // 4A. Calibrated Radial Tablet Projector Light (-20%L/-30%B above y=958; -50%L/-60%B below)
+    col = blendScreen(col, evalTabletRays(pHolo));
+
+    // 4B. 3D Rotating Cosmic Gas Helix BACK Arc (z < 0, passes BEHIND floating 3D castle!)
+    const vec4 HELIX_BOX = vec4(1030.0, 420.0, 1480.0, 995.0);
+    col = blendScreen(col, sampleBoxRGB(uHelixBack, pHolo, HELIX_BOX) * 0.88 * uLightInt);
+
+    // 4C. Floating Cherry-Blossom Painting Pane
+    float cpDy = 3.4 * sin(w * uTime * 2.0 + 1.7);
+    float cpDx = 0.9 * cos(w * uTime * 2.0 + 1.7);
+    vec2 pCp = rot2D(pHolo - vec2(cpDx, cpDy), vec2(1107.0, 825.0), radians(0.50 * sin(w * uTime * 2.0 + 0.9)));
+    vec4 cp = sampleBoxRGBA(uCherry, pCp, vec4(1010.0, 730.0, 1205.0, 920.0));
+    col = mix(col, cp.rgb, cp.a);
+
+    // 4D. Floating 3D Crystal Star-Castle Sky-Island (+30% amplitude ±6.0px, T = 10.0s)
+    vec2 pCa = rot2D(pHolo - vec2(0.0, caDy), vec2(1250.0, 695.0), radians(0.85 * sin(w * uTime * 2.0 - 0.5)));
+    vec4 ca = sampleBoxRGBA(uCastle, pCa, vec4(1120.0, 540.0, 1380.0, 855.0));
+    col = mix(col, ca.rgb, ca.a);
+
+    // 4E. 3D Rotating Cosmic Gas Helix FRONT Arc (z >= 0, wraps IN FRONT OF floating 3D castle!)
+    col = blendScreen(col, sampleBoxRGB(uHelixFront, pHolo, HELIX_BOX) * 0.94 * uLightInt);
+
+    // 4F. Floating Iridescent Waveform UI Pane
+    float wpDy = 3.6 * sin(w * uTime * 3.0 - 1.1);
+    float wpStr = (0.90 + 0.14 * sin(w * uTime * 4.0 + 0.5)) * uLightInt;
+    vec2 pWp = rot2D(pHolo - vec2(0.0, wpDy), vec2(1420.0, 785.0), radians(-0.45 * sin(w * uTime * 3.0)));
+    col = blendScreen(col, sampleBoxRGB(uWave, pWp, vec4(1340.0, 685.0, 1500.0, 885.0)) * wpStr);
+
+    // 4G. Radiant 4-Point Gemini Crystal Star (+30% amplitude ±5.2px, T = 6.67s)
+    vec2 pSt = rot2D(pHolo - vec2(0.0, stDy), vec2(1250.0, 476.0), radians(2.1 * sin(w * uTime * 2.0 + 0.4)));
+    float auraP = (0.55 + 0.45 * sin(w * uTime * 4.0)) * uLightInt;
+    float dSt = length(pHolo - vec2(1250.0, 476.0 + stDy));
+    col += exp(-(dSt * dSt) / 1450.0) * vec3(0.20, 0.15, 0.18) * auraP;
+    vec4 st = sampleBoxRGBA(uStar, pSt, vec4(1160.0, 385.0, 1340.0, 565.0));
+    col = mix(col, st.rgb, st.a);
+
+    // 5. Foreground Practicals: Silky Honey-Tea Steam + Gentle Horizon Dust Motes
+    float steamA = evalHoneyTeaSteam(pChar);
+    col = mix(col, vec3(0.98, 0.96, 0.94), steamA);
+    col += evalHorizonMotes(pMid);
 
     fragColor = vec4(clamp(col, 0.0, 1.0), 1.0);
   }`;
@@ -415,17 +599,21 @@
 
   const locs = {};
   for (const name of [
-    "uBg", "uHair", "uTail", "uBody", "uStar",
+    "uBg", "uChimes", "uTail", "uHair", "uBody", "uCastle", "uCherry", "uWave", "uStar", "uMasks",
+    "uHelixBack", "uHelixFront",
     "uTime", "uLightInt", "uWindStr", "uMicroOn", "uParticlesOn", "uParallaxStr", "uRes", "uCam",
-    "uBreathChest", "uBreathShld", "uHeadDx", "uHeadDy", "uHeadAng", "uBlink", "uEarL", "uEarR", "uGustCurt", "uGustChar"
+    "uBreathChest", "uBreathShld", "uHeadDx", "uHeadDy", "uHeadAng", "uBlink", "uEarL", "uEarR",
+    "uGustNow", "uGustChar",
+    "uMeteorP0", "uMeteorP1", "uMeteorU", "uMeteorSize", "uMeteorBright", "uMeteorTail"
   ]) locs[name] = gl.getUniformLocation(prog, name);
 
   let loadedCount = 0;
+  const TOTAL_ASSETS = 10;
   function loadTex(url, unit, uName) {
     const tex = gl.createTexture();
     gl.activeTexture(gl.TEXTURE0 + unit);
     gl.bindTexture(gl.TEXTURE_2D, tex);
-    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array([20, 18, 38, 0]));
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array([0, 0, 0, 0]));
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
@@ -433,25 +621,273 @@
     gl.uniform1i(locs[uName], unit);
 
     const img = new Image();
-    img.crossOrigin = "anonymous";
+    if (location.protocol.startsWith("http")) img.crossOrigin = "anonymous";
     img.onload = () => {
       gl.activeTexture(gl.TEXTURE0 + unit);
       gl.bindTexture(gl.TEXTURE_2D, tex);
       gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, img);
       loadedCount++;
-      if (loadedCount >= 5) loadingEl.style.opacity = "0";
+      if (loadedCount >= TOTAL_ASSETS) {
+        loadingEl.style.opacity = "0";
+        loadingEl.style.display = "none";
+      }
     };
     img.src = url;
+    return tex;
   }
 
-  loadTex("assets/bg.webp", 0, "uBg");
-  loadTex("assets/hair.webp", 1, "uHair");
-  loadTex("assets/tail.webp", 2, "uTail");
-  loadTex("assets/body.webp", 3, "uBody");
-  loadTex("assets/star.webp", 4, "uStar");
+  loadTex("assets/bg.webp",      0, "uBg");
+  loadTex("assets/chimes.webp",  1, "uChimes");
+  loadTex("assets/tail.webp",    2, "uTail");
+  loadTex("assets/hair.webp",    3, "uHair");
+  loadTex("assets/body.webp",    4, "uBody");
+  loadTex("assets/castle.webp",  5, "uCastle");
+  loadTex("assets/cherry.webp",  6, "uCherry");
+  loadTex("assets/wave.webp",    7, "uWave");
+  loadTex("assets/star.webp",    8, "uStar");
+  loadTex("assets/masks.webp",   9, "uMasks");
+
+  // ------------------------------------------------------------------
+  // Live 3D Rotating Billowing Cosmic Gas Helix (SOLID BLACK Canvas2D -> WebGL textures!)
+  // CRITICAL: Fill solid opaque #000000 BEFORE drawing so WebGL texSubImage2D NEVER un-premultiplies
+  // translucent edges into hard discs ("octopus tentacle" bug!). Uses continuous smooth ribbon strokes
+  // + GPU Gaussian blur (ctx.filter) to reproduce our exact silky v3 backlit cosmic vapor!
+  // EXACT -40% rotation speed (0.60 * 2pi/10.0 = 1 full 360-deg turn / 16.667s)
+  // ------------------------------------------------------------------
+  const HW = 450, HH = 575, HX0 = 1030, HY0 = 420;
+  function makeLiveCanvasTex(unit, uName) {
+    const c = document.createElement("canvas");
+    c.width = HW; c.height = HH;
+    const ctx = c.getContext("2d", { alpha: false }); // opaque black RGB canvas -> 0% alpha un-premult!
+    const tex = gl.createTexture();
+    gl.activeTexture(gl.TEXTURE0 + unit);
+    gl.bindTexture(gl.TEXTURE_2D, tex);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, HW, HH, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
+    gl.uniform1i(locs[uName], unit);
+    return { c, ctx, tex, unit };
+  }
+  const hBack = makeLiveCanvasTex(10, "uHelixBack");
+  const hFront = makeLiveCanvasTex(11, "uHelixFront");
+
+  // Deterministic 64 fine sparkles riding UP & AROUND the 3D helix at exact -40% serene speed!
+  const helixSparks = [];
+  let sSeed = 202605;
+  function randS() { sSeed = (sSeed * 1664525 + 1013904223) >>> 0; return sSeed / 4294967296; }
+  for (let i = 0; i < 64; i++) {
+    helixSparks.push({
+      u0: randS(),
+      spd: ([2.0, 3.0, 4.0][i % 3]) * 0.60, // exact -40% speed!
+      thOff: (randS() - 0.5) * 0.85,
+      rJit: (randS() - 0.5) * 38.0,
+      rad: 0.9 + randS() * 1.1,
+      phTw: randS() * 6.283,
+      isDiamond: i < 16,
+      warm: randS() > 0.45,
+    });
+  }
+
+  function ssJS(e0, e1, x) {
+    const t = Math.max(0, Math.min(1, (x - e0) / (e1 - e0)));
+    return t * t * (3 - 2 * t);
+  }
+
+  function updateHelixCanvases(t, starDy) {
+    const bctx = hBack.ctx, fctx = hFront.ctx;
+    // Clear to SOLID OPAQUE #000000 BLACK (mathematically eliminates un-premultiplied alpha discs!)
+    bctx.filter = "none";
+    fctx.filter = "none";
+    bctx.globalCompositeOperation = "source-over";
+    fctx.globalCompositeOperation = "source-over";
+    bctx.fillStyle = "#000000";
+    fctx.fillStyle = "#000000";
+    bctx.fillRect(0, 0, HW, HH);
+    fctx.fillRect(0, 0, HW, HH);
+
+    bctx.globalCompositeOperation = "lighter";
+    fctx.globalCompositeOperation = "lighter";
+    bctx.lineCap = "round";
+    fctx.lineCap = "round";
+    bctx.lineJoin = "round";
+    fctx.lineJoin = "round";
+
+    const yBot = 956.0;
+    const yTop = 486.0 + starDy;
+    // Rotation & flow speed EXACTLY -40% slower than v3 (0.60 * 2pi/10.0 = 1 full silky turn per 16.667s!)
+    const wHelix = (2.0 * Math.PI / 10.0) * 0.60;
+    const wScroll = (2.0 * Math.PI / 5.0) * 0.60;
+    const rotPhase = -wHelix * t;
+
+    // Continuous blurred vapor ribbon strokes (100% smooth silky backlit cosmic gas — ZERO bumpy circles!)
+    const strands = [
+      // Lush lower golden-amber illuminated cosmic gas edge
+      { thOff:  0.00, ySh:  6.0, rSc: 1.02, wBase: 14.0, blur: "blur(7px)",  r: 255, g: 196, b:  96, gain: 0.48 },
+      // Lush upper iridescent violet-orchid cosmic gas body
+      { thOff:  0.05, ySh: -6.0, rSc: 0.99, wBase: 16.5, blur: "blur(8px)",  r: 232, g: 132, b: 255, gain: 0.46 },
+      // Soft outer billowing lavender nebula mist halo
+      { thOff:  0.24, ySh:  1.0, rSc: 0.94, wBase: 22.0, blur: "blur(13px)", r: 235, g: 162, b: 248, gain: 0.28 },
+      // Delicate silky pearl-gold inner vapor wisp
+      { thOff: -0.02, ySh:  2.0, rSc: 1.01, wBase:  3.0, blur: "blur(2px)",  r: 255, g: 240, b: 225, gain: 0.42 },
+      // Secondary whisper-fine lavender filament
+      { thOff:  0.14, ySh: -3.5, rSc: 0.97, wBase:  2.0, blur: "blur(2px)",  r: 246, g: 210, b: 255, gain: 0.30 },
+    ];
+
+    const N = 110;
+    for (let si = 0; si < strands.length; si++) {
+      const s = strands[si];
+      bctx.filter = s.blur;
+      fctx.filter = s.blur;
+      let prevX = 0, prevY = 0, prevZ = 0, hasPrev = false;
+
+      for (let i = 0; i < N; i++) {
+        const u = i / (N - 1);
+        const env = ssJS(0.0, 0.08, u) * (1.0 - ssJS(0.87, 1.0, u));
+        if (env < 0.015) { hasPrev = false; continue; }
+
+        const sinPiU = Math.sin(Math.PI * u);
+        const rad = (18.0 + 116.0 * Math.pow(sinPiU, 0.82)) * s.rSc;
+        const turbA = Math.sin(u * 4.5 * 2.0 * Math.PI - wScroll * t + s.thOff * 3.5);
+        const turbB = Math.cos(u * 7.5 * 2.0 * Math.PI - wScroll * 0.75 * t - s.thOff * 2.5);
+        const radEff = rad + 8.0 * turbA * sinPiU;
+
+        const theta = 1.85 * 2.0 * Math.PI * u + rotPhase + s.thOff;
+        const st = Math.sin(theta), ct = Math.cos(theta);
+        const lx = 1254.0 + radEff * st - HX0;
+        const ly = (yBot + (yTop - yBot) * u) + 27.0 * (radEff / 130.0) * ct + s.ySh * sinPiU + 3.5 * turbB - HY0;
+
+        if (hasPrev && ((prevZ >= 0.0) === (ct >= 0.0))) {
+          const puff = 0.45 + 0.55 * Math.sin(u * 3.5 * 2.0 * Math.PI - wScroll * t + s.thOff * 4.0);
+          const depthG = 0.65 + 0.38 * (0.5 + 0.5 * ct);
+          const alpha = Math.min(1.0, s.gain * env * (0.55 + 0.50 * puff) * depthG);
+          const lw = Math.max(1.0, s.wBase * (0.45 + 0.65 * sinPiU) * (0.85 + 0.25 * puff));
+          const ctx = (ct >= 0.0) ? fctx : bctx;
+          ctx.strokeStyle = `rgba(${s.r},${s.g},${s.b},${alpha.toFixed(3)})`;
+          ctx.lineWidth = lw;
+          ctx.beginPath();
+          ctx.moveTo(prevX, prevY);
+          ctx.lineTo(lx, ly);
+          ctx.stroke();
+        }
+        prevX = lx; prevY = ly; prevZ = ct; hasPrev = true;
+      }
+    }
+
+    // 64 crisp twinkling stardust pinpoints & tiny 4-point diamond stars (ZERO hard yellow suction cups!)
+    bctx.filter = "none";
+    fctx.filter = "none";
+    for (let i = 0; i < helixSparks.length; i++) {
+      const sp = helixSparks[i];
+      const u = (sp.u0 + (t * sp.spd / 20.0)) % 1.0;
+      const env = ssJS(0.0, 0.08, u) * (1.0 - ssJS(0.86, 1.0, u));
+      if (env < 0.02) continue;
+      const sinPiU = Math.sin(Math.PI * u);
+      const rad = 18.0 + 116.0 * Math.pow(sinPiU, 0.82) + sp.rJit;
+      const theta = 1.85 * 2.0 * Math.PI * u + rotPhase + sp.thOff;
+      const st = Math.sin(theta), ct = Math.cos(theta);
+      const lx = 1254.0 + rad * st - HX0;
+      const ly = (yBot + (yTop - yBot) * u) + 27.0 * (rad / 130.0) * ct - HY0;
+      const tw = (0.35 + 0.65 * (0.5 + 0.5 * Math.sin(t * 1.4 + sp.phTw))) * env;
+      const ctx = (ct >= 0.0) ? fctx : bctx;
+
+      // Soft tiny pinpoint glow drawn directly onto opaque black canvas
+      const cr = sp.warm ? 255 : 246;
+      const cg = sp.warm ? 232 : 230;
+      const cb = sp.warm ? 185 : 255;
+      if (sp.isDiamond) {
+        const d = sp.rad * 2.8;
+        ctx.strokeStyle = `rgba(${cr},${cg},${cb},${(tw * 0.92).toFixed(3)})`;
+        ctx.lineWidth = 1.05;
+        ctx.beginPath();
+        ctx.moveTo(lx - d, ly); ctx.lineTo(lx + d, ly);
+        ctx.moveTo(lx, ly - d); ctx.lineTo(lx, ly + d);
+        ctx.stroke();
+        ctx.fillStyle = `rgba(255,255,255,${(tw * 0.95).toFixed(3)})`;
+        ctx.beginPath();
+        ctx.arc(lx, ly, 1.35, 0, Math.PI * 2);
+        ctx.fill();
+      } else {
+        const rr = sp.rad * 1.15;
+        const grd = ctx.createRadialGradient(lx, ly, 0.2, lx, ly, rr * 2.4);
+        grd.addColorStop(0.0, `rgba(255,255,255,${(tw * 0.90).toFixed(3)})`);
+        grd.addColorStop(0.45, `rgba(${cr},${cg},${cb},${(tw * 0.45).toFixed(3)})`);
+        grd.addColorStop(1.0, "rgba(0,0,0,0)");
+        ctx.fillStyle = grd;
+        ctx.beginPath();
+        ctx.arc(lx, ly, rr * 2.4, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+
+    gl.activeTexture(gl.TEXTURE0 + hBack.unit);
+    gl.bindTexture(gl.TEXTURE_2D, hBack.tex);
+    gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, gl.RGBA, gl.UNSIGNED_BYTE, hBack.c);
+
+    gl.activeTexture(gl.TEXTURE0 + hFront.unit);
+    gl.bindTexture(gl.TEXTURE_2D, hFront.tex);
+    gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, gl.RGBA, gl.UNSIGNED_BYTE, hFront.c);
+  }
+
+  // ------------------------------------------------------------------
+  // 5-Size Random Parallel Meteor Shower Scheduler (20.0s Random Windows!)
+  //   - 5 profiles: #0 = max baseline (current v3 size & speed), #1-#4 progressively smaller & slower
+  //   - Strictly 1 random meteor per 20s window at a random onset time; next meteor in next 20s window
+  //   - Starts strictly LEFT of centerline (x < 960), heading parallel down-left within ±15 deg!
+  // ------------------------------------------------------------------
+  const METEOR_TYPES = [
+    { size: 1.00, len: 330.0, dur: 1.45, bright: 1.00, tail: 0.26 }, // #1 Largest & fastest (v3 max)
+    { size: 0.82, len: 258.0, dur: 1.32, bright: 0.84, tail: 0.24 }, // #2 Medium-large
+    { size: 0.68, len: 205.0, dur: 1.22, bright: 0.70, tail: 0.22 }, // #3 Medium
+    { size: 0.54, len: 158.0, dur: 1.10, bright: 0.58, tail: 0.20 }, // #4 Small-medium
+    { size: 0.42, len: 118.0, dur: 0.97, bright: 0.46, tail: 0.18 }, // #5 Small distant delicate
+  ];
+  const BASE_METEOR_ANG = 151.6 * Math.PI / 180.0; // down-left parallel corridor
+  let activeBucket = -1;
+  let lastTypeIdx = -1;
+  let curMeteor = { p0: [345, 58], p1: [55, 215], tStart: 5.0, dur: 1.45, size: 1.0, bright: 1.0, tail: 0.26 };
+
+  function pickMeteorForBucket(bucket) {
+    // Pick random meteor type among 5 distinct sizes (avoiding exact back-to-back repeat for natural variety)
+    let idx = Math.floor(Math.random() * 5);
+    if (idx === lastTypeIdx) idx = (idx + 1 + Math.floor(Math.random() * 4)) % 5;
+    lastTypeIdx = idx;
+    const mt = METEOR_TYPES[idx];
+
+    // Random onset inside this 20s interval [1.4s .. 17.6s] so it finishes cleanly inside the bucket
+    const onset = bucket * 20.0 + 1.4 + Math.random() * (18.2 - mt.dur);
+
+    // Parallel trajectory strictly within ±15 degrees of base down-left angle
+    const ang = BASE_METEOR_ANG + ((Math.random() * 30.0 - 15.0) * Math.PI / 180.0);
+
+    // Pick start point strictly LEFT of centerline (x < 960) over open dark starry window arches!
+    let x0, y0;
+    if (Math.random() < 0.48) {
+      // Far-left starry arch window
+      x0 = 260.0 + Math.random() * 105.0; // 260..365
+      y0 = 32.0 + Math.random() * 145.0;
+    } else {
+      // Center-left starry arch window (strictly < 915, safely left of centerline 960!)
+      x0 = 510.0 + Math.random() * 395.0; // 510..905
+      y0 = 24.0 + Math.random() * 125.0;
+    }
+    const x1 = x0 + mt.len * Math.cos(ang); // cos(ang) < -0.72 -> strictly moves further LEFT!
+    const y1 = y0 + mt.len * Math.sin(ang);
+
+    curMeteor = {
+      p0: [x0, y0],
+      p1: [x1, y1],
+      tStart: onset,
+      dur: mt.dur,
+      size: mt.size,
+      bright: mt.bright,
+      tail: mt.tail,
+    };
+  }
 
   function asymmetricBreath(t, period) {
-    const p = ((t % period) + period) % period / period;
+    const p = (((t % period) + period) % period) / period;
     if (p < 0.34) {
       const u = p / 0.34;
       return -0.35 + 1.35 * (0.5 - 0.5 * Math.cos(Math.PI * u));
@@ -466,15 +902,15 @@
 
   function twilightGust(t) {
     const w = 2.0 * Math.PI / 20.0;
-    const g1 = Math.exp(-Math.pow(Math.sin(0.5 * (w * t - 1.2)), 2) / 0.14);
-    const g2 = 0.74 * Math.exp(-Math.pow(Math.sin(0.5 * (w * t - 4.4)), 2) / 0.18);
-    return 0.20 + 0.10 * Math.sin(w * t * 2.0) + 0.80 * (g1 + g2);
+    const g1 = Math.exp(-Math.pow(Math.sin(0.5 * (w * t - 1.1)), 2) / 0.14);
+    const g2 = 0.72 * Math.exp(-Math.pow(Math.sin(0.5 * (w * t - 4.3)), 2) / 0.18);
+    return 0.22 + 0.10 * Math.sin(w * t * 2.0) + 0.78 * (g1 + g2);
   }
 
   function blinkAmount(t) {
     const tm = ((t % 20.0) + 20.0) % 20.0;
     let b = 0.0;
-    for (const bt of [4.4, 13.6]) {
+    for (const bt of [4.4, 14.6]) {
       const d = tm - bt;
       if (d >= 0.0 && d <= 0.34) {
         const p = d / 0.34;
@@ -500,6 +936,21 @@
     mouseSx += (mouseTx - mouseSx) * 0.06;
     mouseSy += (mouseTy - mouseSy) * 0.06;
 
+    // Schedule 1 random meteor per 20s interval
+    const bucket = Math.floor(t / 20.0);
+    if (bucket !== activeBucket) {
+      activeBucket = bucket;
+      pickMeteorForBucket(bucket);
+    }
+    let meteorU = -1.0;
+    if (t >= curMeteor.tStart && t <= curMeteor.tStart + curMeteor.dur) {
+      meteorU = (t - curMeteor.tStart) / curMeteor.dur;
+    }
+
+    const w = 2.0 * Math.PI / 20.0;
+    const stDy = -5.2 * Math.sin(w * t * 3.0);
+    updateHelixCanvases(t, stDy);
+
     const bC = asymmetricBreath(t, 5.0);
     const bS = asymmetricBreath(t - 0.14, 5.0);
     const bH = asymmetricBreath(t - 0.26, 5.0);
@@ -515,14 +966,21 @@
 
     gl.uniform1f(locs.uBreathChest, bC);
     gl.uniform1f(locs.uBreathShld, bS);
-    gl.uniform1f(locs.uHeadDx, 0.9 * bH);
-    gl.uniform1f(locs.uHeadDy, -2.8 * bH);
-    gl.uniform1f(locs.uHeadAng, 1.35 * Math.PI / 180.0 * bH);
+    gl.uniform1f(locs.uHeadDx, 0.75 * bH);
+    gl.uniform1f(locs.uHeadDy, -2.2 * bH);
+    gl.uniform1f(locs.uHeadAng, 1.05 * Math.PI / 180.0 * bH);
     gl.uniform1f(locs.uBlink, blinkAmount(t));
     gl.uniform1f(locs.uEarL, earTwitch(t, 3.2));
-    gl.uniform1f(locs.uEarR, earTwitch(t, 12.4));
-    gl.uniform1f(locs.uGustCurt, twilightGust(t));
+    gl.uniform1f(locs.uEarR, earTwitch(t, 12.6));
+    gl.uniform1f(locs.uGustNow, twilightGust(t));
     gl.uniform1f(locs.uGustChar, twilightGust(t - 0.8));
+
+    gl.uniform2f(locs.uMeteorP0, curMeteor.p0[0], curMeteor.p0[1]);
+    gl.uniform2f(locs.uMeteorP1, curMeteor.p1[0], curMeteor.p1[1]);
+    gl.uniform1f(locs.uMeteorU, meteorU);
+    gl.uniform1f(locs.uMeteorSize, curMeteor.size);
+    gl.uniform1f(locs.uMeteorBright, curMeteor.bright);
+    gl.uniform1f(locs.uMeteorTail, curMeteor.tail);
 
     gl.drawArrays(gl.TRIANGLES, 0, 3);
     requestAnimationFrame(frame);

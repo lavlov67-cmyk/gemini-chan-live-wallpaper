@@ -461,7 +461,7 @@ namespace GeminiChanLiveWallpaper
             _tray = new NotifyIcon
             {
                 Icon = appIcon ?? SystemIcons.Application,
-                Text = "Gemini娘（哈基米）暮色星穹花房 60fps 动态壁纸（换任意新壁纸自动退出）",
+                Text = "Gemini娘 · 云端多模态画阁 4K60 动态壁纸（换任意新壁纸自动退出）",
                 ContextMenuStrip = menu,
                 Visible = true
             };
@@ -524,7 +524,7 @@ namespace GeminiChanLiveWallpaper
                 Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
                 "GeminiChan_Live2D_Wallpaper"
             );
-            string webglDir = Path.Combine(cacheDir, "webgl_v9");
+            string webglDir = Path.Combine(cacheDir, "webgl_cloud_atelier_v2");
             Directory.CreateDirectory(webglDir);
             string htmlPath = Path.Combine(webglDir, "index.html");
             string logPath = Path.Combine(cacheDir, "debug.log");
@@ -534,10 +534,15 @@ namespace GeminiChanLiveWallpaper
             string[] resFiles = {
                 "index.html",
                 "bg.webp",
-                "hair.webp",
+                "chimes.webp",
                 "tail.webp",
+                "hair.webp",
                 "body.webp",
-                "star.webp"
+                "castle.webp",
+                "cherry.webp",
+                "wave.webp",
+                "star.webp",
+                "masks.webp"
             };
             foreach (string rf in resFiles)
             {

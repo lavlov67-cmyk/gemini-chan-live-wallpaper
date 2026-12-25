@@ -1,9 +1,9 @@
 {
-  "AppVersion": "1.0.0.0",
-  "Title": "Gemini-chan — Twilight Starlight Conservatory Live2D",
-  "Thumbnail": "preview.jpg",
+  "AppVersion": "2.0.0.0",
+  "Title": "Gemini娘 · 云端多模态画阁 | Gemini-chan Cloud Atelier [4K60 Live2D]",
+  "Thumbnail": "preview.gif",
   "Preview": "preview.jpg",
-  "Desc": "60fps WebGL 2.0 Live2D desktop wallpaper of Gemini-chan (哈基米猫猫) in a golden-twilight starlight glass conservatory.",
+  "Desc": "4K60 real-time WebGL 2.0 Live2D desktop wallpaper of Gemini-chan (Gemini娘 / 哈基米) in her cloud-top multimodal atelier.",
   "Author": "lavlov67-cmyk (Community Fanwork)",
   "License": "MIT (Code) / CC BY-NC-SA 4.0 (Art)",
   "Contact": "https://github.com/lavlov67-cmyk/gemini-chan-live-wallpaper",

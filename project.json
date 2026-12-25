@@ -1,59 +1,74 @@
 {
-  "contentrating": "Everyone",
-  "description": "Gemini-chan (哈基米 / 星辰猫猫) — Twilight Starlight Conservatory 60fps Live2D WebGL Wallpaper. Features 4-level coupled living breath, ruby x gold heterochromia geometric eyelid curtain blink, lifelike feline cat-ear micro-twitch, twilight breeze curtain-to-hair propagation, unbroken fluffy cat tail S-wave, floating iridescent 4-point Gemini star, warm antique brass lantern flicker & animated twilight shooting stars.",
-  "file": "index.html",
-  "general": {
-    "properties": {
-      "enable_particles": {
-        "order": 100,
-        "text": "Shooting Stars & Star-Atlas Prism Motes",
-        "type": "bool",
-        "value": true
-      },
-      "lighting_story_intensity": {
-        "max": 150,
-        "min": 0,
-        "order": 101,
-        "text": "Sunset, Lantern & Star Aura (%)",
-        "type": "slider",
-        "value": 100
-      },
-      "wind_strength": {
-        "max": 150,
-        "min": 0,
-        "order": 102,
-        "text": "Evening Terrace Breeze (%)",
-        "type": "slider",
-        "value": 100
-      },
-      "parallax_strength": {
-        "max": 150,
-        "min": 0,
-        "order": 103,
-        "text": "Mouse Parallax (%)",
-        "type": "slider",
-        "value": 65
-      },
-      "micro_acting_enabled": {
-        "order": 104,
-        "text": "Living Breath, Curtain Blink & Cat-Ear Twitch",
-        "type": "bool",
-        "value": true
-      }
-    }
-  },
-  "preview": "preview.jpg",
-  "tags": [
-    "Anime",
-    "Relaxing",
-    "Live2D",
-    "Gemini",
-    "Twilight",
-    "Starlight",
-    "Catgirl",
-    "2K"
-  ],
-  "title": "Gemini-chan — Twilight Starlight Conservatory Live2D",
-  "type": "web",
-  "version": 1
+	"contentrating" : "Everyone",
+	"description" : "Gemini娘（哈基米）— 云端多模态画阁 4K60 实时 Live2D 动态壁纸\nGemini-chan · Cloud-Top Multimodal Atelier [4K60 Real-Time WebGL 2.0 Live2D]\n\n✦ 特色动态与视觉细节：\n• 托腮联动四级微呼吸、异色瞳柔焦眨眼与交替猫耳微抖\n• 独立柔顺后发（带高空暮风延迟）与桌后蓬松猫尾轻摆\n• 窗棂 6 件独立单摆星象卡片与水晶四角星风铃\n• 实时平板放射性投影光、3D 纵深旋转星尘气体、浮空星穹城堡与樱花全息画板\n• 蜂蜜茶袅袅热气、左半天区 5 种大小随机平行流星雨、鼠标景深视差\n• 右侧属性栏支持自由调节光影强度、暮风强弱、视差深度与特效开关\n\n✦ Features:\n• 60FPS real-time WebGL 2.0 Live2D micro-acting (breathing, heterochromia blink, cat-ear twitches, hair & tail physics)\n• 6 independent pendulum star chimes & celestial cards\n• Volumetric 3D rotating stardust helix, floating crystal castle & radial hologram projector rays\n• Random 5-size meteor shower, rising honey-tea steam & customizable user properties",
+	"file" : "index.html",
+	"general" : 
+	{
+		"properties" : 
+		{
+			"enable_particles" : 
+			{
+				"index" : 0,
+				"order" : 100,
+				"text" : "随机流星雨、蜂蜜茶热气与夕阳光尘",
+				"type" : "bool",
+				"value" : true
+			},
+			"lighting_story_intensity" : 
+			{
+				"index" : 1,
+				"max" : 150,
+				"min" : 0,
+				"order" : 101,
+				"text" : "全息光影与落日氛围强度 (%)",
+				"type" : "slider",
+				"value" : 100
+			},
+			"micro_acting_enabled" : 
+			{
+				"index" : 4,
+				"order" : 104,
+				"text" : "呼吸联动、异色瞳眨眼与猫耳微抖",
+				"type" : "bool",
+				"value" : true
+			},
+			"parallax_strength" : 
+			{
+				"index" : 3,
+				"max" : 100,
+				"min" : 0,
+				"order" : 103,
+				"text" : "鼠标景深视差 (%)",
+				"type" : "slider",
+				"value" : 50
+			},
+			"schemecolor" : 
+			{
+				"order" : 0,
+				"text" : "ui_browse_properties_scheme_color",
+				"type" : "color",
+				"value" : "0.62 0.56 0.92"
+			},
+			"wind_strength" : 
+			{
+				"index" : 2,
+				"max" : 150,
+				"min" : 0,
+				"order" : 102,
+				"text" : "高空暮风强度 (%)",
+				"type" : "slider",
+				"value" : 100
+			}
+		}
+	},
+	"preview" : "preview.gif",
+	"ratingsex" : "none",
+	"ratingviolence" : "none",
+	"tags" : [ "Anime" ],
+	"title" : "Gemini娘 · 云端多模态画阁 | Gemini-chan Cloud Atelier [4K60 Live2D]",
+	"type" : "web",
+	"version" : 2,
+	"visibility" : "public",
+	"workshopid" : "3862964631",
+	"workshopurl" : "steam://url/CommunityFilePage/3862964631"
 }
